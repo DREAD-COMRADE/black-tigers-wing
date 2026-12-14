@@ -1,5 +1,12 @@
-import type { Paise, StudioPlanExtras } from '../types/models';
+import type { Paise, PerformanceTierConfig, StudioPlanExtras } from '../types/models';
 import { inrToPaise } from './format';
+
+export const DEFAULT_PERFORMANCE_TIERS: PerformanceTierConfig[] = [
+  { id: 'tier_a', label: 'Tier A — Exceeds (+12%)', percentRaise: 12, bonusPercent: 10 },
+  { id: 'tier_b', label: 'Tier B — Strong (+8%)', percentRaise: 8, bonusPercent: 7.5 },
+  { id: 'tier_c', label: 'Tier C — Solid (+5%)', percentRaise: 5, bonusPercent: 5 },
+  { id: 'baseline', label: 'Baseline — Meets (0%)', percentRaise: 0, bonusPercent: 0 },
+];
 
 export const MILESTONE_DEFINITIONS = [
   {
@@ -91,6 +98,9 @@ export function createDefaultPlanExtras(): StudioPlanExtras {
     recoverableGstCredit: inrToPaise(363690),
     generatorCapex: inrToPaise(500000),
     year4HardwareRefresh: inrToPaise(598100),
+    meritPoolPercent: 9,
+    performanceTiers: DEFAULT_PERFORMANCE_TIERS,
+    hardwareCartAllocatedBudget: inrToPaise(6296496),
     section5Allowances: [
       {
         id: 's5_mkt',

@@ -1,5 +1,6 @@
 import type {
   Asset,
+  HardwareCartItem,
   Incentive,
   Person,
   PriceQuote,
@@ -95,6 +96,7 @@ export function createSeedData(): {
   people: Person[];
   assets: Asset[];
   priceQuotes: PriceQuote[];
+  hardwareCartItems: HardwareCartItem[];
   runningCosts: RunningCost[];
   stages: Stage[];
   incentives: Incentive[];
@@ -435,11 +437,70 @@ export function createSeedData(): {
     });
   }
 
+  // Initial Hardware Procurement Cart (draft estimates; do not commit budget until locked)
+  const hardwareCartItems: HardwareCartItem[] = [
+    {
+      id: 'cart_01',
+      created: SEED_TIMESTAMP,
+      updated: SEED_TIMESTAMP,
+      notes: 'Baseline 3D artist GPUs (Section 8 quote check; Ex-GST base)',
+      attachments: [],
+      componentName: 'ASUS Dual RTX 5060 Ti 16GB OC (3D Seats)',
+      category: 'gpu',
+      vendorName: 'Online / Local Distributor',
+      productLink: '',
+      unitPrice: inrToPaise(86948),
+      gstPercent: 18,
+      quantity: 5,
+      quoteValidUntil: '2027-01-15',
+      status: 'draft',
+      budgetYear: 1,
+      linkedExpenseId: null,
+    },
+    {
+      id: 'cart_02',
+      created: SEED_TIMESTAMP,
+      updated: SEED_TIMESTAMP,
+      notes: 'Standard programmer / design workstation GPUs (8 seats)',
+      attachments: [],
+      componentName: 'Gigabyte RTX 5060 Windforce OC 8GB (Standard)',
+      category: 'gpu',
+      vendorName: 'Online / Local Distributor',
+      productLink: '',
+      unitPrice: inrToPaise(50318),
+      gstPercent: 18,
+      quantity: 8,
+      quoteValidUntil: '2027-01-15',
+      status: 'draft',
+      budgetYear: 1,
+      linkedExpenseId: null,
+    },
+    {
+      id: 'cart_03',
+      created: SEED_TIMESTAMP,
+      updated: SEED_TIMESTAMP,
+      notes: 'Central studio NAS + 4x 8TB RAID backup pool',
+      attachments: [],
+      componentName: 'Synology DS923+ + 4x IronWolf 8TB Bundle',
+      category: 'nas',
+      vendorName: 'Studio IT Vendor',
+      productLink: '',
+      unitPrice: inrToPaise(202966),
+      gstPercent: 18,
+      quantity: 1,
+      quoteValidUntil: '2027-01-15',
+      status: 'draft',
+      budgetYear: 1,
+      linkedExpenseId: null,
+    },
+  ];
+
   return {
     settings,
     people,
     assets,
     priceQuotes,
+    hardwareCartItems,
     runningCosts,
     stages,
     incentives,

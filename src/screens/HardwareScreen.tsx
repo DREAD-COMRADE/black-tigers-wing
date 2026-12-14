@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DataTable, type ColumnDef, type FilterDef } from '../components/DataTable';
+import { HardwareCartPanel } from '../components/HardwareCartPanel';
 import { Modal } from '../components/Modal';
 import { ReadOnlyField } from '../components/ReadOnlyField';
 import { useTheme } from '../components/ThemeContext';
@@ -8,6 +9,8 @@ import { studioDb } from '../db/studioDb';
 import type {
   Asset,
   AssetStatus,
+  Expense,
+  HardwareCartItem,
   Person,
   PriceQuote,
   StudioSettings,
@@ -25,16 +28,20 @@ import { useBeforeUnloadWarning } from '../utils/useUnsavedChanges';
 interface HardwareScreenProps {
   assets: Asset[];
   priceQuotes: PriceQuote[];
+  hardwareCartItems: HardwareCartItem[];
+  expenses: Expense[];
   people: Person[];
   settings: StudioSettings;
   onRefresh: () => void;
 }
 
-type HardwareView = 'by_item' | 'by_person' | 'by_price' | 'quotes';
+type HardwareView = 'by_item' | 'by_person' | 'by_price' | 'quotes' | 'cart';
 
 export function HardwareScreen({
   assets,
   priceQuotes,
+  hardwareCartItems,
+  expenses,
   people,
   settings,
   onRefresh,
@@ -450,6 +457,7 @@ export function HardwareScreen({
             ['by_person', 'By Person'],
             ['by_price', 'By Price'],
             ['quotes', 'Quote Comparison'],
+            ['cart', `Procurement Cart (${hardwareCartItems.filter((c) => !c.archived).length})`],
           ] as const
         ).map(([k, label]) => (
           <button
@@ -571,6 +579,15 @@ export function HardwareScreen({
             </table>
           </div>
         </div>
+      )}
+
+      {view === 'cart' && (
+        <HardwareCartPanel
+          items={hardwareCartItems}
+          expenses={expenses}
+          settings={settings}
+          onRefresh={onRefresh}
+        />
       )}
 
       {/* View / Edit / Add Asset Modal */}

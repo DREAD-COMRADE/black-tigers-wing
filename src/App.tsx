@@ -26,6 +26,7 @@ import type {
   ChangeLog,
   Defect,
   Expense,
+  HardwareCartItem,
   Incentive,
   Income,
   PayrollRun,
@@ -67,6 +68,7 @@ interface AppDataState {
   runningCosts: RunningCost[];
   assets: Asset[];
   priceQuotes: PriceQuote[];
+  hardwareCartItems: HardwareCartItem[];
   defects: Defect[];
   stages: Stage[];
   changeLogs: ChangeLog[];
@@ -98,6 +100,7 @@ export function App() {
     runningCosts: [],
     assets: [],
     priceQuotes: [],
+    hardwareCartItems: [],
     defects: [],
     stages: [],
     changeLogs: [],
@@ -166,6 +169,7 @@ export function App() {
         runningCosts,
         assets,
         priceQuotes,
+        hardwareCartItems,
         defects,
         stages,
         changeLogs,
@@ -183,6 +187,7 @@ export function App() {
         studioDb.listRunningCosts(true),
         studioDb.listAssets(true),
         studioDb.listPriceQuotes(),
+        studioDb.listHardwareCartItems(),
         studioDb.listDefects(),
         studioDb.listStages(),
         studioDb.listChangeLogs(200),
@@ -204,6 +209,7 @@ export function App() {
         runningCosts,
         assets,
         priceQuotes,
+        hardwareCartItems,
         defects,
         stages,
         changeLogs,
@@ -604,7 +610,11 @@ export function App() {
                     incomes={data.incomes}
                     expenses={data.expenses}
                     people={data.people}
+                    bonuses={data.bonuses}
+                    payslips={data.payslips}
+                    payrollRuns={data.payrollRuns}
                     runningCosts={data.runningCosts}
+                    hardwareCartItems={data.hardwareCartItems}
                     settings={data.settings}
                     onRefresh={refresh}
                   />
@@ -656,6 +666,8 @@ export function App() {
                   <HardwareScreen
                     assets={data.assets}
                     priceQuotes={data.priceQuotes}
+                    hardwareCartItems={data.hardwareCartItems}
+                    expenses={data.expenses}
                     people={data.people}
                     settings={data.settings}
                     onRefresh={refresh}

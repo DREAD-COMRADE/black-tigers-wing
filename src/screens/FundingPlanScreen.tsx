@@ -3,12 +3,19 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import { ReadOnlyField } from '../components/ReadOnlyField';
 import { useTheme } from '../components/ThemeContext';
-import { calculateMonthlyRunningCostTotal } from '../calculations/finance';
+import {
+  calculateBudgetBucketsSummary,
+  calculateMonthlyRunningCostTotal,
+} from '../calculations/finance';
 import { calculate5YearCompensationPlan } from '../calculations/payroll';
 import { studioDb } from '../db/studioDb';
 import type {
+  Bonus,
   Expense,
+  HardwareCartItem,
   Income,
+  PayrollRun,
+  Payslip,
   Person,
   RunningCost,
   Section5Allowance,
@@ -31,7 +38,11 @@ interface FundingPlanScreenProps {
   incomes: Income[];
   expenses: Expense[];
   people: Person[];
+  bonuses: Bonus[];
+  payslips: Payslip[];
+  payrollRuns: PayrollRun[];
   runningCosts: RunningCost[];
+  hardwareCartItems: HardwareCartItem[];
   settings: StudioSettings;
   onRefresh: () => void;
 }
@@ -41,7 +52,11 @@ export function FundingPlanScreen({
   incomes,
   expenses,
   people,
+  bonuses,
+  payslips,
+  payrollRuns,
   runningCosts,
+  hardwareCartItems,
   settings,
   onRefresh,
 }: FundingPlanScreenProps) {
@@ -104,6 +119,22 @@ export function FundingPlanScreen({
   const y1TotalMonthlyBurn = y1PayrollCtcMonthly + y1RunningMonthly;
   const section5Total = planExtras.section5Allowances.reduce((s, a) => s + a.amount, 0);
   const recoverableTotal = planExtras.officeRentDeposit + planExtras.recoverableGstCredit;
+
+  const bucketSummary = useMemo(
+    () =>
+      calculateBudgetBucketsSummary({
+        settings,
+        people,
+        bonuses,
+        payslips,
+        payrollRuns,
+        expenses,
+        runningCosts,
+        hardwareCartItems,
+        todayIso: new Date().toISOString().slice(0, 10),
+      }),
+    [settings, people, bonuses, payslips, payrollRuns, expenses, runningCosts, hardwareCartItems],
+  );
 
   async function handleSaveAllowance(e: React.FormEvent) {
     e.preventDefault();
@@ -454,6 +485,84 @@ export function FundingPlanScreen({
               <span className="font-mono">{formatINR(planExtras.year4HardwareRefresh)}</span>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Section 5 Allowances (₹83L outside base plan) */}
+      <div className={`border rounded p-4 ${t.surface} space-y-3`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold">
+              Year-1 Budget Buckets: Allocated vs Committed vs Actual
+            </h3>
+            <p className={`text-xs ${t.muted}`}>
+              Committed includes locked/ordered Hardware Cart quotes, approved bonuses & unpaid locked payroll. Recoverable Cash (deposit &amp; GST input credit) is separated from burned Opex/Capex.
+            </p>
+          </div>
+          <div className={`px-3 py-1.5 rounded border ${t.surfaceMuted} text-xs font-mono`}>
+            GST ITC Tracked: {formatINR(bucketSummary.gstInputCreditRecorded)}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className={t.tableHeader}>
+                <th className="py-2 px-3 text-left">Budget Bucket</th>
+                <th className="py-2 px-3 text-left">Type</th>
+                <th className="py-2 px-3 text-right">Allocated</th>
+                <th className="py-2 px-3 text-right">Committed</th>
+                <th className="py-2 px-3 text-right">Actual</th>
+                <th className="py-2 px-3 text-right">Remaining Available</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bucketSummary.buckets.map((b) => (
+                <tr key={b.id} className={`border-b ${t.border} last:border-b-0`}>
+                  <td className="py-2 px-3">
+                    <p className="font-medium">{b.name}</p>
+                    <p className={`text-[11px] ${t.muted}`}>{b.note}</p>
+                  </td>
+                  <td className="py-2 px-3">
+                    <span className={`px-2 py-0.5 rounded ${t.badge}`}>
+                      {b.kind === 'recoverable_cash'
+                        ? 'Recoverable Cash'
+                        : b.kind.toUpperCase()}
+                    </span>
+                  </td>
+                  <td className="py-2 px-3 text-right font-mono">{formatINRCompact(b.allocated)}</td>
+                  <td className="py-2 px-3 text-right font-mono">{formatINR(b.committed)}</td>
+                  <td className="py-2 px-3 text-right font-mono">{formatINR(b.actual)}</td>
+                  <td
+                    className={`py-2 px-3 text-right font-mono font-semibold ${
+                      b.remaining < 0 ? 'underline' : ''
+                    }`}
+                  >
+                    {formatINRCompact(b.remaining)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className={t.tableHeader}>
+                <td className="py-2 px-3 font-semibold" colSpan={2}>
+                  Operating + Capex Total (Excl. Recoverable Cash)
+                </td>
+                <td className="py-2 px-3 text-right font-mono font-semibold">
+                  {formatINRCompact(bucketSummary.totalAllocatedExRecoverable)}
+                </td>
+                <td className="py-2 px-3 text-right font-mono font-semibold">
+                  {formatINR(bucketSummary.totalCommittedExRecoverable)}
+                </td>
+                <td className="py-2 px-3 text-right font-mono font-semibold">
+                  {formatINR(bucketSummary.totalActualExRecoverable)}
+                </td>
+                <td className="py-2 px-3 text-right font-mono font-semibold">
+                  {formatINRCompact(bucketSummary.totalRemainingExRecoverable)}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       </div>
 

@@ -1,14 +1,18 @@
 import type {
   Advance,
+  Bonus,
   Expense,
+  HardwareCartItem,
   Income,
   Paise,
   PayrollRun,
   Payslip,
   Person,
   RunningCost,
+  StudioSettings,
 } from '../types/models';
 import { addMonths, daysBetweenIso } from '../utils/dates';
+import { calculate5YearCompensationPlan } from './payroll';
 
 export function calculateCashInHand(params: {
   incomes: Income[];
@@ -165,4 +169,283 @@ export function calculateRunwayMonths(params: {
   }
   const months = Number((params.cashInHand / monthlySpend).toFixed(1));
   return { months, monthlyBurn: monthlySpend, basis };
+}
+
+export interface HardwareCartLineMath {
+  item: HardwareCartItem;
+  lineSubtotalExGst: Paise;
+  lineGst: Paise;
+  lineTotalCashOut: Paise;
+  isExpired: boolean;
+}
+
+export interface HardwareCartSummary {
+  lines: HardwareCartLineMath[];
+  allocatedBudget: Paise;
+  draftSubtotalExGst: Paise;
+  committedExGst: Paise;
+  committedGst: Paise;
+  receivedExGst: Paise;
+  receivedGst: Paise;
+  actualHardwareExGst: Paise;
+  totalGstRecoverable: Paise;
+  remainingHardwareBudget: Paise;
+  isOverBudget: boolean;
+  expiredCount: number;
+}
+
+export function calculateHardwareCartSummary(params: {
+  items: HardwareCartItem[];
+  allocatedBudget: Paise;
+  expenses: Expense[];
+  todayIso: string;
+}): HardwareCartSummary {
+  const lines: HardwareCartLineMath[] = params.items
+    .filter((i) => !i.archived)
+    .map((item) => {
+      const lineSubtotalExGst = item.unitPrice * item.quantity;
+      const lineGst = Math.round((lineSubtotalExGst * item.gstPercent) / 100);
+      const lineTotalCashOut = lineSubtotalExGst + lineGst;
+      const isExpired = Boolean(
+        item.quoteValidUntil &&
+          item.quoteValidUntil < params.todayIso &&
+          (item.status === 'draft' || item.status === 'quote_locked'),
+      );
+      return { item, lineSubtotalExGst, lineGst, lineTotalCashOut, isExpired };
+    });
+
+  const draftSubtotalExGst = lines
+    .filter((l) => l.item.status === 'draft')
+    .reduce((s, l) => s + l.lineSubtotalExGst, 0);
+
+  const committedExGst = lines
+    .filter((l) => l.item.status === 'quote_locked' || l.item.status === 'ordered')
+    .reduce((s, l) => s + l.lineSubtotalExGst, 0);
+
+  const committedGst = lines
+    .filter((l) => l.item.status === 'quote_locked' || l.item.status === 'ordered')
+    .reduce((s, l) => s + l.lineGst, 0);
+
+  const receivedExGst = lines
+    .filter((l) => l.item.status === 'received')
+    .reduce((s, l) => s + l.lineSubtotalExGst, 0);
+
+  const receivedGst = lines
+    .filter((l) => l.item.status === 'received')
+    .reduce((s, l) => s + l.lineGst, 0);
+
+  const paidHardwareExpensesExGst = params.expenses
+    .filter(
+      (e) =>
+        !e.archived &&
+        e.paidDate !== null &&
+        e.category === 'Hardware & Peripherals',
+    )
+    .reduce((s, e) => s + e.amount, 0);
+
+  const actualHardwareExGst = Math.max(receivedExGst, paidHardwareExpensesExGst);
+  const totalGstRecoverable = committedGst + receivedGst;
+  const remainingHardwareBudget =
+    params.allocatedBudget - committedExGst - actualHardwareExGst;
+
+  return {
+    lines,
+    allocatedBudget: params.allocatedBudget,
+    draftSubtotalExGst,
+    committedExGst,
+    committedGst,
+    receivedExGst,
+    receivedGst,
+    actualHardwareExGst,
+    totalGstRecoverable,
+    remainingHardwareBudget,
+    isOverBudget: remainingHardwareBudget < 0,
+    expiredCount: lines.filter((l) => l.isExpired).length,
+  };
+}
+
+export type BucketKind = 'opex' | 'capex' | 'recoverable_cash';
+
+export interface BudgetBucketRow {
+  id: string;
+  name: string;
+  kind: BucketKind;
+  allocated: Paise;
+  committed: Paise;
+  actual: Paise;
+  remaining: Paise;
+  note: string;
+}
+
+export function calculateBudgetBucketsSummary(params: {
+  settings: StudioSettings;
+  people: Person[];
+  bonuses: Bonus[];
+  payslips: Payslip[];
+  payrollRuns: PayrollRun[];
+  expenses: Expense[];
+  runningCosts: RunningCost[];
+  hardwareCartItems: HardwareCartItem[];
+  todayIso: string;
+}): {
+  buckets: BudgetBucketRow[];
+  totalAllocatedExRecoverable: Paise;
+  totalCommittedExRecoverable: Paise;
+  totalActualExRecoverable: Paise;
+  totalRemainingExRecoverable: Paise;
+  gstInputCreditRecorded: Paise;
+} {
+  const plan = params.settings.planExtras;
+  const compPlan = calculate5YearCompensationPlan({
+    people: params.people,
+    annualIncrementPercent: plan.annualIncrementPercent,
+    rates: params.settings.rates,
+    healthInsuranceAnnualPerPerson: plan.healthInsuranceAnnualPerPerson,
+    defaultRetentionPercent: plan.defaultRetentionPercent,
+  });
+
+  const y1PayrollAllocated = compPlan.years[0]?.totalCtcAnnual ?? 0;
+  const lockedRunIds = new Set(
+    params.payrollRuns
+      .filter((r) => !r.archived && (r.status === 'approved' || r.status === 'paid'))
+      .map((r) => r.id),
+  );
+
+  const payrollCommitted =
+    params.payslips
+      .filter((p) => !p.archived && p.paidDate === null && lockedRunIds.has(p.run))
+      .reduce((s, p) => s + p.net + p.employeePF + p.employerPF + p.TDS + p.professionalTax, 0) +
+    params.bonuses
+      .filter((b) => !b.archived && b.status === 'approved')
+      .reduce((s, b) => s + b.amount, 0);
+
+  const payrollActual = params.payslips
+    .filter((p) => !p.archived && p.paidDate !== null)
+    .reduce((s, p) => s + p.net + p.employeePF + p.employerPF + p.TDS + p.professionalTax, 0);
+
+  const sumRcYear = (cats: string[]) =>
+    calculateMonthlyRunningCostTotal(
+      params.runningCosts.filter((rc) => cats.includes(rc.category)),
+    ) * 12;
+
+  const officeCats = [
+    'Rent & Facility',
+    'Utilities',
+    'Legal & Compliance',
+    'Repairs & Maintenance',
+    'Housekeeping & Pantry',
+  ];
+  const swCats = ['Software & Licenses'];
+  const contCats = ['Contingency', 'Other'];
+
+  const sumExp = (cats: string[], paid: boolean) =>
+    params.expenses
+      .filter(
+        (e) =>
+          !e.archived &&
+          cats.includes(e.category) &&
+          (paid ? e.paidDate !== null : e.paidDate === null),
+      )
+      .reduce((s, e) => s + e.amount, 0);
+
+  const hwCart = calculateHardwareCartSummary({
+    items: params.hardwareCartItems,
+    allocatedBudget: plan.hardwareCartAllocatedBudget ?? 629649600,
+    expenses: params.expenses,
+    todayIso: params.todayIso,
+  });
+
+  const officeAllocated = sumRcYear(officeCats);
+  const officeCommitted = sumExp(officeCats, false);
+  const officeActual = sumExp(officeCats, true);
+
+  const swAllocated = sumRcYear(swCats);
+  const swCommitted = sumExp(swCats, false);
+  const swActual = sumExp(swCats, true);
+
+  const contAllocated = sumRcYear(contCats);
+  const contCommitted = sumExp(contCats, false);
+  const contActual = sumExp(contCats, true);
+
+  const gstFromExpenses = params.expenses
+    .filter((e) => !e.archived && e.paidDate !== null)
+    .reduce((s, e) => s + e.GST, 0);
+
+  const recAllocated = plan.officeRentDeposit + plan.recoverableGstCredit;
+  const recCommitted = hwCart.committedGst;
+  const recActual = gstFromExpenses;
+
+  const buckets: BudgetBucketRow[] = [
+    {
+      id: 'bkt_payroll',
+      name: 'Payroll & Statutory (Year 1 CTC)',
+      kind: 'opex',
+      allocated: y1PayrollAllocated,
+      committed: payrollCommitted,
+      actual: payrollActual,
+      remaining: y1PayrollAllocated - payrollCommitted - payrollActual,
+      note: 'Includes Gross, Employer PF (13%), Gratuity & Health Insurance',
+    },
+    {
+      id: 'bkt_hardware',
+      name: 'Hardware & Setup (Ex-GST)',
+      kind: 'capex',
+      allocated: hwCart.allocatedBudget,
+      committed: hwCart.committedExGst,
+      actual: hwCart.actualHardwareExGst,
+      remaining: hwCart.remainingHardwareBudget,
+      note: 'Workstations, NAS, Network, Fit-Out (locked/ordered quotes + received)',
+    },
+    {
+      id: 'bkt_office',
+      name: 'Office, Utilities & Compliance (Y1)',
+      kind: 'opex',
+      allocated: officeAllocated,
+      committed: officeCommitted,
+      actual: officeActual,
+      remaining: officeAllocated - officeCommitted - officeActual,
+      note: 'Rent, power, internet, housekeeping, CA & insurance',
+    },
+    {
+      id: 'bkt_software',
+      name: 'Software & Hosting (Y1)',
+      kind: 'opex',
+      allocated: swAllocated,
+      committed: swCommitted,
+      actual: swActual,
+      remaining: swAllocated - swCommitted - swActual,
+      note: 'Substance 3D, Photoshop, cloud hosting & backups',
+    },
+    {
+      id: 'bkt_contingency',
+      name: 'Monthly Contingency Reserve (Y1)',
+      kind: 'opex',
+      allocated: contAllocated,
+      committed: contCommitted,
+      actual: contActual,
+      remaining: contAllocated - contCommitted - contActual,
+      note: 'Unplanned studio operating buffer',
+    },
+    {
+      id: 'bkt_recoverable',
+      name: 'Recoverable Cash (Deposit & GST Credit)',
+      kind: 'recoverable_cash',
+      allocated: recAllocated,
+      committed: recCommitted,
+      actual: recActual,
+      remaining: recAllocated - recCommitted - recActual,
+      note: 'Excluded from expense burn; refundable deposit & ITC claimable',
+    },
+  ];
+
+  const nonRec = buckets.filter((b) => b.kind !== 'recoverable_cash');
+
+  return {
+    buckets,
+    totalAllocatedExRecoverable: nonRec.reduce((s, b) => s + b.allocated, 0),
+    totalCommittedExRecoverable: nonRec.reduce((s, b) => s + b.committed, 0),
+    totalActualExRecoverable: nonRec.reduce((s, b) => s + b.actual, 0),
+    totalRemainingExRecoverable: nonRec.reduce((s, b) => s + b.remaining, 0),
+    gstInputCreditRecorded: gstFromExpenses + hwCart.committedGst,
+  };
 }

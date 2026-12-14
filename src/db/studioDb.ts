@@ -6,6 +6,7 @@ import {
   bonusSchema,
   defectSchema,
   expenseSchema,
+  hardwareCartItemSchema,
   incentiveSchema,
   incomeSchema,
   payrollRunSchema,
@@ -25,6 +26,8 @@ import type {
   ChangeLog,
   Defect,
   Expense,
+  HardwareCartItem,
+  HardwareCartStatus,
   Incentive,
   Income,
   PayrollRun,
@@ -54,7 +57,7 @@ import {
   maxSequenceInCodes,
   nextEmployeeId,
 } from '../utils/employeeId';
-import { createDefaultPlanExtras } from '../utils/studioPlan';
+import { DEFAULT_PERFORMANCE_TIERS, createDefaultPlanExtras } from '../utils/studioPlan';
 
 export class StudioDexieDB extends Dexie {
   people!: Table<Person, string>;
@@ -69,6 +72,7 @@ export class StudioDexieDB extends Dexie {
   runningCosts!: Table<RunningCost, string>;
   assets!: Table<Asset, string>;
   priceQuotes!: Table<PriceQuote, string>;
+  hardwareCartItems!: Table<HardwareCartItem, string>;
   defects!: Table<Defect, string>;
   stages!: Table<Stage, string>;
   changeLogs!: Table<ChangeLog, string>;
@@ -99,6 +103,9 @@ export class StudioDexieDB extends Dexie {
     });
     this.version(3).stores({
       incentives: 'id, person, milestoneKey, stageId, status, payMonth, archived',
+    });
+    this.version(4).stores({
+      hardwareCartItems: 'id, status, category, budgetYear, linkedExpenseId, archived',
     });
   }
 }
@@ -147,6 +154,14 @@ export class StudioDatabase {
           await this.db.incentives.bulkPut(seed.incentives);
         }
       }
+    } else if (existingSettings.planExtras.hardwareCartAllocatedBudget === undefined) {
+      await this.getSettings();
+      if ((await this.db.hardwareCartItems.count()) === 0) {
+        const seed = createSeedData();
+        if (seed.hardwareCartItems.length > 0) {
+          await this.db.hardwareCartItems.bulkPut(seed.hardwareCartItems);
+        }
+      }
     }
     this.initialized = true;
   }
@@ -188,6 +203,7 @@ export class StudioDatabase {
         this.db.runningCosts,
         this.db.assets,
         this.db.priceQuotes,
+        this.db.hardwareCartItems,
         this.db.defects,
         this.db.stages,
         this.db.changeLogs,
@@ -207,6 +223,7 @@ export class StudioDatabase {
           this.db.runningCosts.clear(),
           this.db.assets.clear(),
           this.db.priceQuotes.clear(),
+          this.db.hardwareCartItems.clear(),
           this.db.defects.clear(),
           this.db.stages.clear(),
           this.db.changeLogs.clear(),
@@ -216,6 +233,9 @@ export class StudioDatabase {
         await this.db.people.bulkPut(seed.people);
         await this.db.assets.bulkPut(seed.assets);
         await this.db.priceQuotes.bulkPut(seed.priceQuotes);
+        if (seed.hardwareCartItems.length > 0) {
+          await this.db.hardwareCartItems.bulkPut(seed.hardwareCartItems);
+        }
         await this.db.runningCosts.bulkPut(seed.runningCosts);
         await this.db.stages.bulkPut(seed.stages);
         if (seed.incentives.length > 0) {
@@ -334,14 +354,28 @@ export class StudioDatabase {
     const s = await this.db.settings.get('default');
     if (!s) throw new Error('Studio settings missing.');
 
+    const basePlan = s.planExtras ?? createDefaultPlanExtras();
+    const mergedPlan = {
+      ...basePlan,
+      meritPoolPercent: basePlan.meritPoolPercent ?? 9,
+      performanceTiers: basePlan.performanceTiers ?? DEFAULT_PERFORMANCE_TIERS,
+      hardwareCartAllocatedBudget: basePlan.hardwareCartAllocatedBudget ?? 629649600,
+    };
+
     const normalized = studioSettingsSchema.parse({
       ...s,
       lastEmployeeSequence: s.lastEmployeeSequence ?? 0,
       employeeDirectory: s.employeeDirectory ?? createDefaultEmployeeDirectory(),
-      planExtras: s.planExtras ?? createDefaultPlanExtras(),
+      planExtras: mergedPlan,
     });
 
-    if (!s.employeeDirectory || s.lastEmployeeSequence === undefined || !s.planExtras) {
+    if (
+      !s.employeeDirectory ||
+      s.lastEmployeeSequence === undefined ||
+      !s.planExtras ||
+      s.planExtras.meritPoolPercent === undefined ||
+      s.planExtras.hardwareCartAllocatedBudget === undefined
+    ) {
       await this.db.settings.put(normalized);
     }
     return normalized;
@@ -1008,6 +1042,75 @@ export class StudioDatabase {
     );
   }
 
+  // --- Hardware Procurement Cart ---
+  async listHardwareCartItems(): Promise<HardwareCartItem[]> {
+    await this.ensureSeeded();
+    return (await this.db.hardwareCartItems.toArray()).filter((c) => !c.archived);
+  }
+
+  async createHardwareCartItem(
+    data: Omit<HardwareCartItem, keyof BaseRecord> & Partial<BaseRecord>,
+  ): Promise<HardwareCartItem> {
+    return this.insertEntity(
+      this.db.hardwareCartItems,
+      hardwareCartItemSchema,
+      'cart',
+      'hardwareCartItem',
+      data,
+    );
+  }
+
+  async updateHardwareCartItem(
+    id: string,
+    patch: Partial<HardwareCartItem>,
+  ): Promise<HardwareCartItem> {
+    return this.updateEntity(
+      this.db.hardwareCartItems,
+      hardwareCartItemSchema,
+      'hardwareCartItem',
+      id,
+      patch,
+    );
+  }
+
+  async transitionHardwareCartStatus(
+    id: string,
+    nextStatus: HardwareCartStatus,
+    receivedDate: string = new Date().toISOString().slice(0, 10),
+  ): Promise<{ item: HardwareCartItem; createdExpenseId: string | null }> {
+    await this.ensureSeeded();
+    const existing = await this.db.hardwareCartItems.get(id);
+    if (!existing) throw new Error(`Cart item (${id}) not found.`);
+
+    let linkedExpenseId = existing.linkedExpenseId ?? null;
+    let createdExpenseId: string | null = null;
+
+    if (nextStatus === 'received' && !linkedExpenseId) {
+      const subtotalExGst = existing.unitPrice * existing.quantity;
+      const gstAmount = Math.round((subtotalExGst * existing.gstPercent) / 100);
+      const expense = await this.createExpense({
+        date: receivedDate,
+        vendor: existing.vendorName.trim() || 'Hardware Vendor',
+        category: 'Hardware & Peripherals',
+        amount: subtotalExGst,
+        GST: gstAmount,
+        paymentMethod: 'Bank Transfer',
+        invoiceNo: `CART-${existing.id.toUpperCase()}`,
+        paidDate: receivedDate,
+        stage: 'stg_01',
+        notes: `Received from Hardware Cart: ${existing.componentName} (x${existing.quantity})`,
+      });
+      linkedExpenseId = expense.id;
+      createdExpenseId = expense.id;
+    }
+
+    const item = await this.updateHardwareCartItem(id, {
+      status: nextStatus,
+      linkedExpenseId,
+    });
+    return { item, createdExpenseId };
+  }
+
   // --- Defects ---
   async listDefects(): Promise<Defect[]> {
     await this.ensureSeeded();
@@ -1063,6 +1166,7 @@ export class StudioDatabase {
       runningCosts: await this.db.runningCosts.toArray(),
       assets: await this.db.assets.toArray(),
       priceQuotes: await this.db.priceQuotes.toArray(),
+      hardwareCartItems: await this.db.hardwareCartItems.toArray(),
       defects: await this.db.defects.toArray(),
       stages: await this.db.stages.toArray(),
       changeLogs: await this.db.changeLogs.toArray(),
@@ -1109,6 +1213,7 @@ export class StudioDatabase {
         this.db.runningCosts,
         this.db.assets,
         this.db.priceQuotes,
+        this.db.hardwareCartItems,
         this.db.defects,
         this.db.stages,
         this.db.changeLogs,
@@ -1128,6 +1233,7 @@ export class StudioDatabase {
           this.db.runningCosts.clear(),
           this.db.assets.clear(),
           this.db.priceQuotes.clear(),
+          this.db.hardwareCartItems.clear(),
           this.db.defects.clear(),
           this.db.stages.clear(),
           this.db.changeLogs.clear(),
@@ -1146,6 +1252,7 @@ export class StudioDatabase {
         if (payload.runningCosts.length) await this.db.runningCosts.bulkPut(payload.runningCosts);
         if (payload.assets.length) await this.db.assets.bulkPut(payload.assets);
         if (payload.priceQuotes.length) await this.db.priceQuotes.bulkPut(payload.priceQuotes);
+        if (payload.hardwareCartItems?.length) await this.db.hardwareCartItems.bulkPut(payload.hardwareCartItems);
         if (payload.defects.length) await this.db.defects.bulkPut(payload.defects);
         if (payload.stages.length) await this.db.stages.bulkPut(payload.stages);
         if (payload.changeLogs.length) await this.db.changeLogs.bulkPut(payload.changeLogs);
@@ -1177,6 +1284,7 @@ export class StudioDatabase {
       runningCosts: await this.db.runningCosts.toArray(),
       assets: await this.db.assets.toArray(),
       priceQuotes: await this.db.priceQuotes.toArray(),
+      hardwareCartItems: await this.db.hardwareCartItems.toArray(),
       defects: await this.db.defects.toArray(),
       stages: await this.db.stages.toArray(),
       changeLogs: [],
@@ -1210,6 +1318,7 @@ const PUSH_TABLE_SCHEMAS: Record<(typeof PUSH_TABLES)[number], z.ZodTypeAny> = {
   runningCosts: runningCostSchema,
   assets: assetSchema,
   priceQuotes: priceQuoteSchema,
+  hardwareCartItems: hardwareCartItemSchema,
   defects: defectSchema,
   stages: stageSchema,
 };
@@ -1225,6 +1334,7 @@ const TABLE_FRIENDLY_LABELS: Record<(typeof PUSH_TABLES)[number], string> = {
   runningCosts: 'Running Costs',
   assets: 'Hardware & Assets',
   priceQuotes: 'Price Quotes',
+  hardwareCartItems: 'Hardware Procurement Cart',
   defects: 'Defects',
   stages: 'Funding Stages',
 };
@@ -1243,6 +1353,7 @@ export interface AiExportPayload {
   runningCosts: RunningCost[];
   assets: Asset[];
   priceQuotes: PriceQuote[];
+  hardwareCartItems: HardwareCartItem[];
   defects: Defect[];
   stages: Stage[];
 }
@@ -1273,6 +1384,7 @@ export function buildAiExportPayload(
     runningCosts: snapshot.runningCosts,
     assets: snapshot.assets,
     priceQuotes: snapshot.priceQuotes,
+    hardwareCartItems: snapshot.hardwareCartItems ?? [],
     defects: snapshot.defects,
     stages: snapshot.stages,
   };

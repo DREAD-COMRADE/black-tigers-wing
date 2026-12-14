@@ -4,6 +4,7 @@ import { IncentivesPanel } from '../components/IncentivesPanel';
 import { Modal } from '../components/Modal';
 import { RetentionPanel } from '../components/RetentionPanel';
 import { useTheme } from '../components/ThemeContext';
+import { calculateMeritPoolSummary, isDirectorRole } from '../calculations/payroll';
 import { studioDb } from '../db/studioDb';
 import type {
   Bonus,
@@ -15,8 +16,9 @@ import type {
   Stage,
   StudioSettings,
 } from '../types/models';
-import { formatDateDDMMMYYYY, formatINR, formatMonthMMMYYYY, inrToPaise, paiseToInr } from '../utils/format';
+import { formatDateDDMMMYYYY, formatINR, formatINRCompact, formatMonthMMMYYYY, inrToPaise, paiseToInr } from '../utils/format';
 import { addMonths } from '../utils/dates';
+import { DEFAULT_PERFORMANCE_TIERS } from '../utils/studioPlan';
 
 interface RaisesBonusScreenProps {
   people: Person[];
@@ -48,10 +50,17 @@ export function RaisesBonusScreen({
   const [filter, setFilter] = useState<'all' | 'got_raise' | 'no_raise' | 'review_due'>('all');
 
   const [proposeFor, setProposeFor] = useState<Person | null>(null);
+  const [selectedTier, setSelectedTier] = useState('custom');
+  const [raisePctInput, setRaisePctInput] = useState('0');
   const [newGrossInr, setNewGrossInr] = useState('');
   const [effectiveDate, setEffectiveDate] = useState(`${addMonths(selectedMonth, 1)}-01`);
   const [nextReviewDate, setNextReviewDate] = useState('');
   const [reason, setReason] = useState('');
+
+  const [editingMeritCap, setEditingMeritCap] = useState(false);
+  const [meritCapInput, setMeritCapInput] = useState(
+    String(settings.planExtras.meritPoolPercent ?? 9),
+  );
 
   const [showBonusModal, setShowBonusModal] = useState(false);
   const [bonusPersonId, setBonusPersonId] = useState(people[0]?.id ?? '');
@@ -61,6 +70,18 @@ export function RaisesBonusScreen({
   const [error, setError] = useState('');
 
   const personById = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
+  const tiers = settings.planExtras.performanceTiers ?? DEFAULT_PERFORMANCE_TIERS;
+
+  const meritPool = useMemo(
+    () =>
+      calculateMeritPoolSummary({
+        people,
+        salaryChanges,
+        bonuses,
+        meritPoolPercent: settings.planExtras.meritPoolPercent ?? 9,
+      }),
+    [people, salaryChanges, bonuses, settings.planExtras.meritPoolPercent],
+  );
 
   const monthsRemainingToProjectEnd = useMemo(() => {
     const endDates = stages
@@ -132,6 +153,8 @@ export function RaisesBonusScreen({
         effectiveDate,
         reason: reason.trim(),
         nextReviewDate: nextReviewDate || null,
+        performanceTier: selectedTier !== 'custom' ? selectedTier : undefined,
+        percentChange: Number(raisePctInput || 0),
       });
       setProposeFor(null);
       setReason('');
@@ -139,6 +162,18 @@ export function RaisesBonusScreen({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to propose raise.');
     }
+  }
+
+  async function handleSaveMeritCap(e: React.FormEvent) {
+    e.preventDefault();
+    await studioDb.updateSettings({
+      planExtras: {
+        ...settings.planExtras,
+        meritPoolPercent: Math.max(0, Math.min(100, Number(meritCapInput || 0))),
+      },
+    });
+    setEditingMeritCap(false);
+    onRefresh();
   }
 
   async function handleDecision(id: string, decision: 'approved' | 'rejected') {
@@ -261,7 +296,96 @@ export function RaisesBonusScreen({
       </div>
 
       {tab === 'raises' && (
-        <div className={`border rounded ${t.surface} overflow-x-auto`}>
+        <div className="space-y-4">
+          {/* Merit Pool Guardrail Banner */}
+          <div className={`border rounded p-4 ${t.surface} space-y-3`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-semibold">
+                  Non-Director Merit Pool Guardrail ({meritPool.meritPoolPercent}% Cap)
+                </h4>
+                <p className={`text-xs ${t.muted}`}>
+                  Covers {meritPool.nonDirectorCount} non-director roles (Annual Base:{' '}
+                  <span className="font-mono">{formatINRCompact(meritPool.nonDirectorAnnualBase)}</span>).
+                  Approved raises + non-retention bonuses count against the pool once approved.
+                </p>
+              </div>
+              {!editingMeritCap ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMeritCapInput(String(meritPool.meritPoolPercent));
+                    setEditingMeritCap(true);
+                  }}
+                  className={`px-3 py-1.5 text-xs rounded ${t.btnSecondary} cursor-pointer`}
+                >
+                  Edit Cap %
+                </button>
+              ) : (
+                <form onSubmit={handleSaveMeritCap} className="flex items-center gap-2 text-xs">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.5"
+                    value={meritCapInput}
+                    onChange={(e) => setMeritCapInput(e.target.value)}
+                    className={`w-20 px-2 py-1 rounded ${t.input}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setEditingMeritCap(false)}
+                    className={`px-2.5 py-1 rounded ${t.btnSecondary} cursor-pointer`}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className={`px-2.5 py-1 rounded ${t.btnPrimary} cursor-pointer`}
+                  >
+                    Save
+                  </button>
+                </form>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className={`p-3 rounded border ${t.surfaceMuted}`}>
+                <p className={t.muted}>Annual Merit Cap ({meritPool.meritPoolPercent}%)</p>
+                <p className="font-mono font-semibold text-sm mt-0.5">
+                  {formatINR(meritPool.meritPoolCap)}
+                </p>
+              </div>
+              <div className={`p-3 rounded border ${t.surfaceMuted}`}>
+                <p className={t.muted}>Approved Used</p>
+                <p className="font-mono font-semibold text-sm mt-0.5">
+                  {formatINR(meritPool.approvedUsed)}
+                </p>
+              </div>
+              <div className={`p-3 rounded border ${t.surfaceMuted}`}>
+                <p className={t.muted}>Pending Impact (Proposed)</p>
+                <p className="font-mono font-semibold text-sm mt-0.5">
+                  {formatINR(meritPool.pendingProposedImpact)}
+                </p>
+              </div>
+              <div className={`p-3 rounded border ${t.surfaceMuted}`}>
+                <p className={t.muted}>Remaining Merit Pool</p>
+                <p className="font-mono font-semibold text-sm mt-0.5">
+                  {formatINR(meritPool.meritPoolRemaining)}
+                </p>
+              </div>
+            </div>
+
+            {(meritPool.isOverCap || meritPool.wouldExceedWithPending) && (
+              <p className="text-xs font-semibold underline">
+                {meritPool.isOverCap
+                  ? `Merit Pool Exceeded: Approved compensation increases exceed the ${meritPool.meritPoolPercent}% cap by ${formatINR(Math.abs(meritPool.meritPoolRemaining))}.`
+                  : `Guardrail Warning: Approving all proposed items would exceed remaining merit pool by ${formatINR(Math.abs(meritPool.projectedRemainingAfterPending))}.`}
+              </p>
+            )}
+          </div>
+
+          <div className={`border rounded ${t.surface} overflow-x-auto`}>
           <table className="w-full text-xs">
             <thead>
               <tr className={t.tableHeader}>
@@ -319,6 +443,8 @@ export function RaisesBonusScreen({
                           type="button"
                           onClick={() => {
                             setProposeFor(r.person);
+                            setSelectedTier('custom');
+                            setRaisePctInput('0');
                             setNewGrossInr(String(paiseToInr(r.person.monthlyGross)));
                             setEffectiveDate(`${addMonths(selectedMonth, 1)}-01`);
                             setReason('');
@@ -357,6 +483,7 @@ export function RaisesBonusScreen({
               })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
@@ -465,11 +592,70 @@ export function RaisesBonusScreen({
         <form onSubmit={handleProposeRaise} className="space-y-3 text-sm">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
+              <label className="block text-xs font-medium mb-1">Performance Tier</label>
+              <select
+                value={selectedTier}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setSelectedTier(id);
+                  const tier = tiers.find((x) => x.id === id);
+                  if (tier && proposeFor) {
+                    setRaisePctInput(String(tier.percentRaise));
+                    const nextGross = Math.round(
+                      proposeFor.monthlyGross * (1 + tier.percentRaise / 100),
+                    );
+                    setNewGrossInr(String(paiseToInr(nextGross)));
+                    if (!reason.trim()) {
+                      setReason(tier.label);
+                    }
+                  }
+                }}
+                className={`w-full px-3 py-1.5 rounded ${t.input}`}
+              >
+                <option value="custom">Custom % / Flat Gross</option>
+                {tiers.map((tier) => (
+                  <option key={tier.id} value={tier.id}>
+                    {tier.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Raise Percentage (%)</label>
+              <input
+                type="number"
+                step="0.5"
+                value={raisePctInput}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setRaisePctInput(val);
+                  setSelectedTier('custom');
+                  if (proposeFor) {
+                    const pct = Number(val || 0);
+                    const nextGross = Math.round(proposeFor.monthlyGross * (1 + pct / 100));
+                    setNewGrossInr(String(paiseToInr(nextGross)));
+                  }
+                }}
+                className={`w-full px-3 py-1.5 rounded ${t.input}`}
+              />
+            </div>
+            <div>
               <label className="block text-xs font-medium mb-1">Proposed Monthly Gross (₹)</label>
               <input
                 type="number"
                 value={newGrossInr}
-                onChange={(e) => setNewGrossInr(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setNewGrossInr(val);
+                  setSelectedTier('custom');
+                  if (proposeFor && proposeFor.monthlyGross > 0) {
+                    const pct =
+                      ((inrToPaise(Number(val || 0)) - proposeFor.monthlyGross) /
+                        proposeFor.monthlyGross) *
+                      100;
+                    setRaisePctInput(pct.toFixed(1));
+                  }
+                }}
                 className={`w-full px-3 py-1.5 rounded ${t.input}`}
                 required
               />
@@ -514,6 +700,12 @@ export function RaisesBonusScreen({
               Extra to project end ({monthsRemainingToProjectEnd} mo):{' '}
               {formatINR(proposedDeltaPaise * monthsRemainingToProjectEnd)}
             </p>
+            {proposeFor && !isDirectorRole(proposeFor) && (
+              <p className={meritPool.meritPoolRemaining - proposedDeltaPaise * 12 < 0 ? 'font-semibold underline' : ''}>
+                Remaining Merit Pool after approval:{' '}
+                {formatINR(meritPool.meritPoolRemaining - proposedDeltaPaise * 12)}
+              </p>
+            )}
           </div>
 
           {error && <p className="text-xs font-medium underline">{error}</p>}

@@ -2,7 +2,7 @@
 export const MAIN_DB = 'DreadComradeStudioDB';
 export interface Draft { id: string; name: string; created: string; base: Record<string, string> }
 export const PUSH_TABLES = ['people', 'salaryChanges', 'bonuses', 'incentives', 'advances', 'incomes', 'expenses',
-  'runningCosts', 'assets', 'priceQuotes', 'defects', 'stages'] as const;
+  'runningCosts', 'assets', 'priceQuotes', 'hardwareCartItems', 'defects', 'stages'] as const;
 
 const store = () => (typeof localStorage === 'undefined' ? null : localStorage);
 export const listDrafts = (): Draft[] => JSON.parse(store()?.getItem('dcs.drafts') ?? '[]');

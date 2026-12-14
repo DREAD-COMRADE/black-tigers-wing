@@ -36,6 +36,7 @@ const SECTION_LABELS: Record<(typeof PUSH_TABLES)[number], string> = {
   runningCosts: 'Running Costs',
   assets: 'Hardware & Assets',
   priceQuotes: 'Price Quotes',
+  hardwareCartItems: 'Hardware Procurement Cart',
   defects: 'Defects',
   stages: 'Funding Stages',
 };

@@ -53,6 +53,8 @@ export const salaryChangeSchema = z.object({
   status: z.enum(['proposed', 'approved', 'rejected']),
   decidedOn: isoDateSchema.nullable(),
   nextReviewDate: isoDateSchema.nullable(),
+  performanceTier: z.string().optional(),
+  percentChange: z.number().min(-100).max(500).optional(),
 });
 
 export const bonusSchema = z.object({
@@ -278,6 +280,41 @@ export const employeeDirectorySchema = z.object({
   roles: z.record(z.string(), z.string().regex(/^[A-Z]{3}$/, 'Must be 3 uppercase letters')),
 });
 
+export const hardwareCartItemSchema = z.object({
+  ...baseRecordFields,
+  componentName: z.string().min(1),
+  category: z.enum([
+    'gpu',
+    'cpu',
+    'ram',
+    'storage',
+    'monitor',
+    'workstation',
+    'nas',
+    'ups',
+    'network',
+    'peripheral',
+    'facility',
+    'other',
+  ]),
+  vendorName: z.string(),
+  productLink: z.string(),
+  unitPrice: paiseSchema,
+  gstPercent: z.number().min(0).max(50),
+  quantity: z.number().int().min(1),
+  quoteValidUntil: isoDateSchema.nullable(),
+  status: z.enum(['draft', 'quote_locked', 'ordered', 'received']),
+  budgetYear: z.number().int().min(1).max(10),
+  linkedExpenseId: z.string().nullable().optional(),
+});
+
+export const performanceTierConfigSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  percentRaise: z.number().min(-50).max(200),
+  bonusPercent: z.number().min(0).max(200),
+});
+
 export const section5AllowanceSchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1),
@@ -296,6 +333,9 @@ export const studioPlanExtrasSchema = z.object({
   generatorCapex: paiseSchema,
   year4HardwareRefresh: paiseSchema,
   section5Allowances: z.array(section5AllowanceSchema),
+  meritPoolPercent: z.number().min(0).max(100).optional(),
+  performanceTiers: z.array(performanceTierConfigSchema).optional(),
+  hardwareCartAllocatedBudget: paiseSchema.optional(),
 });
 
 export const studioSettingsSchema = z.object({

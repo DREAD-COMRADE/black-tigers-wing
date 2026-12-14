@@ -700,3 +700,104 @@ export function calculate5YearCompensationPlan(params: {
 
   return { years, totals };
 }
+
+export interface MeritPoolSummary {
+  meritPoolPercent: number;
+  nonDirectorCount: number;
+  nonDirectorAnnualBase: Paise;
+  meritPoolCap: Paise;
+  approvedRaisesAnnual: Paise;
+  approvedBonuses: Paise;
+  approvedUsed: Paise;
+  pendingRaisesAnnual: Paise;
+  pendingBonuses: Paise;
+  pendingProposedImpact: Paise;
+  meritPoolRemaining: Paise;
+  projectedRemainingAfterPending: Paise;
+  isOverCap: boolean;
+  wouldExceedWithPending: boolean;
+}
+
+export function isDirectorRole(person: Pick<Person, 'id' | 'role'>): boolean {
+  return (
+    person.id === 'per_01' || person.role.toLowerCase().includes('game director')
+  );
+}
+
+export function calculateMeritPoolSummary(params: {
+  people: Person[];
+  salaryChanges: SalaryChange[];
+  bonuses: Bonus[];
+  meritPoolPercent?: number;
+}): MeritPoolSummary {
+  const meritPoolPercent = params.meritPoolPercent ?? 9;
+  const activeNonDirectors = params.people.filter(
+    (p) => !p.archived && p.status !== 'exited' && !isDirectorRole(p),
+  );
+  const nonDirectorIds = new Set(activeNonDirectors.map((p) => p.id));
+
+  // Measure Merit Pool against pre-raise baseline so approving a raise does not inflate the cap itself.
+  const nonDirectorAnnualBase = activeNonDirectors.reduce((sum, p) => {
+    const approvedForPerson = params.salaryChanges
+      .filter((sc) => !sc.archived && sc.status === 'approved' && sc.person === p.id)
+      .sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate));
+    const baselineMonthly =
+      approvedForPerson.length > 0 ? approvedForPerson[0]!.oldGross : p.monthlyGross;
+    return sum + baselineMonthly * 12;
+  }, 0);
+  const meritPoolCap = Math.round((nonDirectorAnnualBase * meritPoolPercent) / 100);
+
+  const approvedRaisesAnnual = params.salaryChanges
+    .filter((sc) => !sc.archived && sc.status === 'approved' && nonDirectorIds.has(sc.person))
+    .reduce((sum, sc) => sum + Math.max(0, sc.newGross - sc.oldGross) * 12, 0);
+
+  const pendingRaisesAnnual = params.salaryChanges
+    .filter((sc) => !sc.archived && sc.status === 'proposed' && nonDirectorIds.has(sc.person))
+    .reduce((sum, sc) => sum + Math.max(0, sc.newGross - sc.oldGross) * 12, 0);
+
+  // Retention holdback releases return held salary and do not consume merit budget
+  const isRetentionRelease = (b: Bonus) =>
+    b.trigger.toLowerCase().includes('retention');
+
+  const approvedBonuses = params.bonuses
+    .filter(
+      (b) =>
+        !b.archived &&
+        (b.status === 'approved' || b.status === 'paid') &&
+        nonDirectorIds.has(b.person) &&
+        !isRetentionRelease(b),
+    )
+    .reduce((sum, b) => sum + b.amount, 0);
+
+  const pendingBonuses = params.bonuses
+    .filter(
+      (b) =>
+        !b.archived &&
+        b.status === 'planned' &&
+        nonDirectorIds.has(b.person) &&
+        !isRetentionRelease(b),
+    )
+    .reduce((sum, b) => sum + b.amount, 0);
+
+  const approvedUsed = approvedRaisesAnnual + approvedBonuses;
+  const pendingProposedImpact = pendingRaisesAnnual + pendingBonuses;
+  const meritPoolRemaining = meritPoolCap - approvedUsed;
+  const projectedRemainingAfterPending = meritPoolRemaining - pendingProposedImpact;
+
+  return {
+    meritPoolPercent,
+    nonDirectorCount: activeNonDirectors.length,
+    nonDirectorAnnualBase,
+    meritPoolCap,
+    approvedRaisesAnnual,
+    approvedBonuses,
+    approvedUsed,
+    pendingRaisesAnnual,
+    pendingBonuses,
+    pendingProposedImpact,
+    meritPoolRemaining,
+    projectedRemainingAfterPending,
+    isOverCap: meritPoolRemaining < 0,
+    wouldExceedWithPending: projectedRemainingAfterPending < 0,
+  };
+}

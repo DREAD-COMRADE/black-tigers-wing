@@ -50,6 +50,8 @@ export interface SalaryChange extends BaseRecord {
   status: SalaryChangeStatus;
   decidedOn: string | null;
   nextReviewDate: string | null;
+  performanceTier?: string;
+  percentChange?: number;
 }
 
 export type BonusStatus = 'planned' | 'approved' | 'paid' | 'cancelled';
@@ -242,6 +244,43 @@ export interface Defect extends BaseRecord {
 
 export type StageStatus = 'planned' | 'active' | 'completed' | 'delayed';
 
+export type HardwareCartStatus = 'draft' | 'quote_locked' | 'ordered' | 'received';
+
+export type HardwareCartCategory =
+  | 'gpu'
+  | 'cpu'
+  | 'ram'
+  | 'storage'
+  | 'monitor'
+  | 'workstation'
+  | 'nas'
+  | 'ups'
+  | 'network'
+  | 'peripheral'
+  | 'facility'
+  | 'other';
+
+export interface HardwareCartItem extends BaseRecord {
+  componentName: string;
+  category: HardwareCartCategory;
+  vendorName: string;
+  productLink: string;
+  unitPrice: Paise; // Ex-GST
+  gstPercent: number;
+  quantity: number;
+  quoteValidUntil: string | null;
+  status: HardwareCartStatus;
+  budgetYear: number;
+  linkedExpenseId?: string | null;
+}
+
+export interface PerformanceTierConfig {
+  id: string;
+  label: string;
+  percentRaise: number;
+  bonusPercent: number;
+}
+
 export interface Stage extends BaseRecord {
   name: string;
   amount: Paise;
@@ -297,6 +336,9 @@ export interface StudioPlanExtras {
   generatorCapex: Paise;
   year4HardwareRefresh: Paise;
   section5Allowances: Section5Allowance[];
+  meritPoolPercent?: number;
+  performanceTiers?: PerformanceTierConfig[];
+  hardwareCartAllocatedBudget?: Paise;
 }
 
 export interface StudioSettings {
@@ -341,6 +383,7 @@ export interface StudioBackupPayload {
   runningCosts: RunningCost[];
   assets: Asset[];
   priceQuotes: PriceQuote[];
+  hardwareCartItems?: HardwareCartItem[];
   defects: Defect[];
   stages: Stage[];
   changeLogs: ChangeLog[];
