@@ -71,6 +71,7 @@ export function PayrollScreen({
   const [adjTarget, setAdjTarget] = useState<Payslip | null>(null);
   const [adjReason, setAdjReason] = useState('');
   const [adjNetInr, setAdjNetInr] = useState('0');
+  const [applyRetention, setApplyRetention] = useState(true);
 
   const [pdfSlip, setPdfSlip] = useState<Payslip | null>(null);
 
@@ -96,14 +97,15 @@ export function PayrollScreen({
         bonuses,
         advances,
         rates: settings.rates,
+        applyRetention,
       }),
-    [selectedMonth, people, salaryChanges, bonuses, advances, settings.rates],
+    [selectedMonth, people, salaryChanges, bonuses, advances, settings.rates, applyRetention],
   );
 
   async function handleGenerateDraft() {
     setError('');
     try {
-      await studioDb.generatePayrollDraft(selectedMonth);
+      await studioDb.generatePayrollDraft(selectedMonth, {}, { applyRetention });
       onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to generate payroll draft.');
@@ -229,6 +231,7 @@ export function PayrollScreen({
         paiseToInr(ps.unpaidAmount),
         paiseToInr(ps.advanceRecovery),
         paiseToInr(ps.otherDeduction?.amount ?? 0),
+        paiseToInr(ps.retentionHoldback ?? 0),
         paiseToInr(ps.net),
         ps.dueDate,
         ps.paidDate ?? 'Unpaid',
@@ -249,6 +252,7 @@ export function PayrollScreen({
         'Unpaid Leave ₹',
         'Advance Recovery',
         'Other Deduction',
+        'Retention Holdback',
         'Net',
         'Due Date',
         'Paid Date',
@@ -270,6 +274,9 @@ export function PayrollScreen({
   const totalPt = activeRun
     ? runPayslips.reduce((s, p) => s + p.professionalTax, 0)
     : preview.summary.professionalTax;
+  const totalRetention = activeRun
+    ? runPayslips.reduce((s, p) => s + (p.retentionHoldback ?? 0), 0)
+    : preview.summary.retentionHoldback;
 
   return (
     <div className="space-y-4">
@@ -301,13 +308,23 @@ export function PayrollScreen({
 
         <div className="flex flex-wrap items-center gap-2">
           {(!activeRun || activeRun.status === 'draft') && (
-            <button
-              type="button"
-              onClick={handleGenerateDraft}
-              className={`px-3 py-1.5 text-xs rounded ${t.btnPrimary} cursor-pointer`}
-            >
-              {activeRun ? 'Regenerate Draft' : 'Generate Draft'}
-            </button>
+            <>
+              <label className="flex items-center gap-1.5 text-xs cursor-pointer mr-1">
+                <input
+                  type="checkbox"
+                  checked={applyRetention}
+                  onChange={(e) => setApplyRetention(e.target.checked)}
+                />
+                <span>5% Retention Cut (12m holdback)</span>
+              </label>
+              <button
+                type="button"
+                onClick={handleGenerateDraft}
+                className={`px-3 py-1.5 text-xs rounded ${t.btnPrimary} cursor-pointer`}
+              >
+                {activeRun ? 'Regenerate Draft' : 'Generate Draft'}
+              </button>
+            </>
           )}
           {activeRun?.status === 'draft' && (
             <button
@@ -345,10 +362,14 @@ export function PayrollScreen({
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <div className={`p-3.5 border rounded ${t.surface}`}>
           <p className={`text-xs ${t.muted}`}>Total Net Payable</p>
           <p className="text-xl font-semibold font-mono mt-0.5">{formatINR(totalNet)}</p>
+        </div>
+        <div className={`p-3.5 border rounded ${t.surface}`}>
+          <p className={`text-xs ${t.muted}`}>Retention Held (12m Lock)</p>
+          <p className="text-xl font-semibold font-mono mt-0.5">{formatINR(totalRetention)}</p>
         </div>
         <div className={`p-3.5 border rounded ${t.surface}`}>
           <p className={`text-xs ${t.muted}`}>Employee PF (12%)</p>
@@ -377,6 +398,7 @@ export function PayrollScreen({
               <th className="py-2.5 px-3 text-right">Unpaid</th>
               <th className="py-2.5 px-3 text-right">Advance</th>
               <th className="py-2.5 px-3 text-right">Other</th>
+              <th className="py-2.5 px-3 text-right">Retention</th>
               <th className="py-2.5 px-3 text-right">Net</th>
               <th className="py-2.5 px-3 text-left">Due</th>
               <th className="py-2.5 px-3 text-left">Paid</th>
@@ -392,7 +414,8 @@ export function PayrollScreen({
                     ps.professionalTax +
                     ps.TDS +
                     ps.advanceRecovery +
-                    (ps.otherDeduction?.amount ?? 0);
+                    (ps.otherDeduction?.amount ?? 0) +
+                    (ps.retentionHoldback ?? 0);
                   const overHalf = ps.earnedGross + ps.bonus > 0 && totalDed > (ps.earnedGross + ps.bonus) * 0.5;
                   return (
                     <tr
@@ -424,6 +447,9 @@ export function PayrollScreen({
                       <td className="py-2.5 px-3 text-right font-mono">{formatINR(ps.advanceRecovery)}</td>
                       <td className="py-2.5 px-3 text-right font-mono">
                         {ps.otherDeduction ? formatINR(ps.otherDeduction.amount) : '—'}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono">
+                        {(ps.retentionHoldback ?? 0) > 0 ? formatINR(ps.retentionHoldback ?? 0) : '—'}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-semibold">{formatINR(ps.net)}</td>
                       <td className="py-2.5 px-3 whitespace-nowrap">{formatDateDDMMMYYYY(ps.dueDate)}</td>
@@ -476,6 +502,9 @@ export function PayrollScreen({
                     <td className="py-2.5 px-3 text-right font-mono">—</td>
                     <td className="py-2.5 px-3 text-right font-mono">{formatINR(calculation.advanceRecovery)}</td>
                     <td className="py-2.5 px-3 text-right font-mono">—</td>
+                    <td className="py-2.5 px-3 text-right font-mono">
+                      {calculation.retentionHoldback > 0 ? formatINR(calculation.retentionHoldback) : '—'}
+                    </td>
                     <td className="py-2.5 px-3 text-right font-mono font-semibold">{formatINR(calculation.net)}</td>
                     <td className="py-2.5 px-3">Preview</td>
                     <td className="py-2.5 px-3">—</td>
@@ -567,6 +596,15 @@ export function PayrollScreen({
                     ? `${selectedSlip.otherDeduction.type}: ${formatINR(selectedSlip.otherDeduction.amount)} (${selectedSlip.otherDeduction.reason})`
                     : 'None'
                 }
+              />
+              <ReadOnlyField
+                label="Retention Holdback (12m)"
+                value={
+                  (selectedSlip.retentionHoldback ?? 0) > 0
+                    ? formatINR(selectedSlip.retentionHoldback ?? 0)
+                    : '₹0'
+                }
+                mono
               />
               <ReadOnlyField label="Net Pay" value={formatINR(selectedSlip.net)} mono />
               <ReadOnlyField label="Due Date" value={formatDateDDMMMYYYY(selectedSlip.dueDate)} />

@@ -29,6 +29,7 @@ const SECTION_LABELS: Record<(typeof PUSH_TABLES)[number], string> = {
   people: 'Team Members',
   salaryChanges: 'Salary Changes',
   bonuses: 'Bonuses',
+  incentives: 'Milestone Incentives',
   advances: 'Advances',
   incomes: 'Income',
   expenses: 'Expenses',

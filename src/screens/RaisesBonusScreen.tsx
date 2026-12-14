@@ -1,8 +1,20 @@
 import { useMemo, useState } from 'react';
+import { FiveYearSalaryPlanPanel } from '../components/FiveYearSalaryPlanPanel';
+import { IncentivesPanel } from '../components/IncentivesPanel';
 import { Modal } from '../components/Modal';
+import { RetentionPanel } from '../components/RetentionPanel';
 import { useTheme } from '../components/ThemeContext';
 import { studioDb } from '../db/studioDb';
-import type { Bonus, Person, SalaryChange, Stage } from '../types/models';
+import type {
+  Bonus,
+  Incentive,
+  PayrollRun,
+  Payslip,
+  Person,
+  SalaryChange,
+  Stage,
+  StudioSettings,
+} from '../types/models';
 import { formatDateDDMMMYYYY, formatINR, formatMonthMMMYYYY, inrToPaise, paiseToInr } from '../utils/format';
 import { addMonths } from '../utils/dates';
 
@@ -10,7 +22,11 @@ interface RaisesBonusScreenProps {
   people: Person[];
   salaryChanges: SalaryChange[];
   bonuses: Bonus[];
+  incentives: Incentive[];
+  payrollRuns: PayrollRun[];
+  payslips: Payslip[];
   stages: Stage[];
+  settings: StudioSettings;
   selectedMonth: string;
   onRefresh: () => void;
 }
@@ -19,12 +35,16 @@ export function RaisesBonusScreen({
   people,
   salaryChanges,
   bonuses,
+  incentives,
+  payrollRuns,
+  payslips,
   stages,
+  settings,
   selectedMonth,
   onRefresh,
 }: RaisesBonusScreenProps) {
   const t = useTheme();
-  const [tab, setTab] = useState<'raises' | 'bonuses'>('raises');
+  const [tab, setTab] = useState<'raises' | 'bonuses' | 'retention' | 'incentives' | 'five_year'>('raises');
   const [filter, setFilter] = useState<'all' | 'got_raise' | 'no_raise' | 'review_due'>('all');
 
   const [proposeFor, setProposeFor] = useState<Person | null>(null);
@@ -157,7 +177,7 @@ export function RaisesBonusScreen({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setTab('raises')}
@@ -176,9 +196,36 @@ export function RaisesBonusScreen({
           >
             Bonuses ({bonuses.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('retention')}
+            className={`px-3 py-1.5 text-xs rounded cursor-pointer ${
+              tab === 'retention' ? t.tabActive : t.tabInactive
+            }`}
+          >
+            Retention (12m Cut)
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('incentives')}
+            className={`px-3 py-1.5 text-xs rounded cursor-pointer ${
+              tab === 'incentives' ? t.tabActive : t.tabInactive
+            }`}
+          >
+            Incentive Tracker ({incentives.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('five_year')}
+            className={`px-3 py-1.5 text-xs rounded cursor-pointer ${
+              tab === 'five_year' ? t.tabActive : t.tabInactive
+            }`}
+          >
+            5-Year Salary & CTC
+          </button>
         </div>
 
-        {tab === 'raises' ? (
+        {tab === 'raises' && (
           <div className="flex flex-wrap gap-1.5">
             {(
               [
@@ -200,7 +247,9 @@ export function RaisesBonusScreen({
               </button>
             ))}
           </div>
-        ) : (
+        )}
+
+        {tab === 'bonuses' && (
           <button
             type="button"
             onClick={() => setShowBonusModal(true)}
@@ -374,6 +423,36 @@ export function RaisesBonusScreen({
             </tbody>
           </table>
         </div>
+      )}
+
+      {tab === 'retention' && (
+        <RetentionPanel
+          people={people}
+          payslips={payslips}
+          payrollRuns={payrollRuns}
+          bonuses={bonuses}
+          settings={settings}
+          selectedMonth={selectedMonth}
+          onRefresh={onRefresh}
+        />
+      )}
+
+      {tab === 'incentives' && (
+        <IncentivesPanel
+          people={people}
+          incentives={incentives}
+          stages={stages}
+          selectedMonth={selectedMonth}
+          onRefresh={onRefresh}
+        />
+      )}
+
+      {tab === 'five_year' && (
+        <FiveYearSalaryPlanPanel
+          people={people}
+          settings={settings}
+          onRefresh={onRefresh}
+        />
       )}
 
       {/* Propose Raise Modal with Cost Impact Preview */}

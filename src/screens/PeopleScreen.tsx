@@ -132,6 +132,8 @@ export function PeopleScreen({
         tdsMonthly: editDraft.tdsMonthly,
         bankRefLast4: editDraft.bankRefLast4.trim(),
         pcAsset: editDraft.pcAsset || null,
+        retentionPercent: editDraft.retentionPercent ?? 5,
+        healthInsuranceAnnual: editDraft.healthInsuranceAnnual ?? inrToPaise(12000),
         notes: editDraft.notes,
       });
       setEditing(false);
@@ -179,6 +181,8 @@ export function PeopleScreen({
         tdsMonthly: 0,
         bankRefLast4: '',
         pcAsset: null,
+        retentionPercent: 5,
+        healthInsuranceAnnual: inrToPaise(12000),
       });
       setShowAddModal(false);
       setNewName('');
@@ -462,6 +466,16 @@ export function PeopleScreen({
                     value={formatINR(selectedPerson.tdsMonthly)}
                     mono
                   />
+                  <ReadOnlyField
+                    label="Retention Cut (12m Lock)"
+                    value={`${selectedPerson.retentionPercent ?? 5}% (${formatINR(Math.round((selectedPerson.monthlyGross * (selectedPerson.retentionPercent ?? 5)) / 100))}/mo)`}
+                    mono
+                  />
+                  <ReadOnlyField
+                    label="Health Insurance / yr"
+                    value={formatINR(selectedPerson.healthInsuranceAnnual ?? inrToPaise(12000))}
+                    mono
+                  />
                   <ReadOnlyField label="Status" value={selectedPerson.status} />
                   <ReadOnlyField
                     label="Join Date"
@@ -576,6 +590,42 @@ export function PeopleScreen({
                         setEditDraft({
                           ...editDraft,
                           tdsMonthly: inrToPaise(Number(e.target.value || 0)),
+                        })
+                      }
+                      className={`w-full px-3 py-1.5 rounded ${t.input}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">
+                      Retention Cut % (12-Month Holdback)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={50}
+                      step="0.5"
+                      value={editDraft.retentionPercent ?? 5}
+                      onChange={(e) =>
+                        setEditDraft({
+                          ...editDraft,
+                          retentionPercent: Number(e.target.value || 0),
+                        })
+                      }
+                      className={`w-full px-3 py-1.5 rounded ${t.input}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">
+                      Health Insurance / yr (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={paiseToInr(editDraft.healthInsuranceAnnual ?? inrToPaise(12000))}
+                      onChange={(e) =>
+                        setEditDraft({
+                          ...editDraft,
+                          healthInsuranceAnnual: inrToPaise(Number(e.target.value || 0)),
                         })
                       }
                       className={`w-full px-3 py-1.5 rounded ${t.input}`}

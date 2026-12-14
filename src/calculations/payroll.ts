@@ -42,7 +42,14 @@ export const DEFAULT_TAX_RATES: TaxRateConfig = {
 export interface PayslipCalculationInput {
   person: Pick<
     Person,
-    'id' | 'monthlyGross' | 'basicPercent' | 'tdsMonthly' | 'joinDate' | 'exitDate' | 'status'
+    | 'id'
+    | 'monthlyGross'
+    | 'basicPercent'
+    | 'tdsMonthly'
+    | 'joinDate'
+    | 'exitDate'
+    | 'status'
+    | 'retentionPercent'
   >;
   month: string; // YYYY-MM
   rates?: TaxRateConfig;
@@ -53,6 +60,8 @@ export interface PayslipCalculationInput {
   otherDeduction?: DeductionItem | null;
   halfYearGrossOverride?: Paise;
   effectiveMonthlyGross?: Paise;
+  applyRetention?: boolean;
+  retentionPercentOverride?: number;
 }
 
 export interface PayslipCalculationResult {
@@ -72,9 +81,19 @@ export interface PayslipCalculationResult {
   TDS: Paise;
   advanceRecovery: Paise;
   otherDeduction: DeductionItem | null;
+  retentionPercent: number;
+  retentionHoldback: Paise;
   totalDeductions: Paise;
   net: Paise;
   warnings: string[];
+}
+
+export function calculateMonthlyRetentionHoldback(
+  earnedGross: Paise,
+  retentionPercent = 5,
+): Paise {
+  if (earnedGross <= 0 || retentionPercent <= 0) return 0;
+  return Math.round((earnedGross * retentionPercent) / 100);
 }
 
 export function calculateActiveDaysInMonth(
@@ -216,8 +235,16 @@ export function calculatePayslip(input: PayslipCalculationInput): PayslipCalcula
   const advanceRecovery = input.advanceRecovery ?? 0;
   const otherAmount = input.otherDeduction?.amount ?? 0;
 
+  const retentionPercent = input.applyRetention
+    ? input.retentionPercentOverride ?? input.person.retentionPercent ?? 5
+    : 0;
+  const retentionHoldback =
+    input.applyRetention && earnedGross > 0
+      ? calculateMonthlyRetentionHoldback(earnedGross, retentionPercent)
+      : 0;
+
   const totalDeductions =
-    employeePF + professionalTax + TDS + advanceRecovery + otherAmount;
+    employeePF + professionalTax + TDS + advanceRecovery + otherAmount + retentionHoldback;
   const net = earnedGross + bonus - totalDeductions;
 
   const warnings: string[] = [];
@@ -246,6 +273,8 @@ export function calculatePayslip(input: PayslipCalculationInput): PayslipCalcula
     TDS,
     advanceRecovery,
     otherDeduction: input.otherDeduction ?? null,
+    retentionPercent,
+    retentionHoldback,
     totalDeductions,
     net,
     warnings,
@@ -296,6 +325,7 @@ export interface MonthlyPayrollSummary {
   unpaidAmount: Paise;
   advanceRecovery: Paise;
   otherDeductions: Paise;
+  retentionHoldback: Paise;
   net: Paise;
   totalEmployerCost: Paise;
   warnings: string[];
@@ -309,6 +339,7 @@ export function previewMonthlyPayroll(params: {
   advances: Advance[];
   rates?: TaxRateConfig;
   unpaidDaysByPerson?: Record<string, number>;
+  applyRetention?: boolean;
 }): {
   items: Array<{ person: Person; calculation: PayslipCalculationResult }>;
   summary: MonthlyPayrollSummary;
@@ -352,6 +383,7 @@ export function previewMonthlyPayroll(params: {
       bonus: personBonus,
       advanceRecovery: personAdvanceRecovery,
       effectiveMonthlyGross: effectiveGross,
+      applyRetention: params.applyRetention ?? false,
     });
 
     for (const w of calculation.warnings) {
@@ -376,6 +408,7 @@ export function previewMonthlyPayroll(params: {
       (s, i) => s + (i.calculation.otherDeduction?.amount ?? 0),
       0,
     ),
+    retentionHoldback: items.reduce((s, i) => s + i.calculation.retentionHoldback, 0),
     net: items.reduce((s, i) => s + i.calculation.net, 0),
     totalEmployerCost: items.reduce(
       (s, i) => s + i.calculation.earnedGross + i.calculation.bonus + i.calculation.employerPF,
@@ -396,4 +429,274 @@ export function isPayslipEditable(
   run: Pick<PayrollRun, 'status'>,
 ): boolean {
   return !isPayrollLocked(run) && payslip.paidDate === null;
+}
+
+export interface RetentionPersonSummary {
+  person: Person;
+  retentionPercent: number;
+  monthlyRetentionAmount: Paise;
+  projected12MonthTotal: Paise;
+  projectedMonthlyNetWithoutRetention: Paise;
+  projectedMonthlyNetWithRetention: Paise;
+  monthsHeldFromPayslips: number;
+  actualHeldFromPayslips: Paise;
+  elapsedMonths: number;
+  remainingLockMonths: number;
+  status: 'disabled' | 'accruing' | 'payout_ready' | 'paid_out' | 'forfeited';
+  payoutDueAmount: Paise;
+  forfeitedAmount: Paise;
+}
+
+export interface RetentionLedgerSummary {
+  rows: RetentionPersonSummary[];
+  lockMonths: number;
+  totalMonthlyHoldback: Paise;
+  totalProjected12MonthPool: Paise;
+  totalActualHeldFromPayslips: Paise;
+  totalPayoutReady: Paise;
+  totalPaidOut: Paise;
+  totalForfeited: Paise;
+}
+
+function monthDiff(fromIso: string, toIso: string): number {
+  const fy = Number(fromIso.slice(0, 4));
+  const fm = Number(fromIso.slice(5, 7));
+  const ty = Number(toIso.slice(0, 4));
+  const tm = Number(toIso.slice(5, 7));
+  if (!fy || !fm || !ty || !tm) return 0;
+  return Math.max(0, (ty - fy) * 12 + (tm - fm));
+}
+
+export function calculateRetentionLedger(params: {
+  people: Person[];
+  payslips: Payslip[];
+  payrollRuns: PayrollRun[];
+  bonuses?: Bonus[];
+  rates?: TaxRateConfig;
+  asOfDate: string;
+  defaultRetentionPercent?: number;
+  lockMonths?: number;
+}): RetentionLedgerSummary {
+  const rates = params.rates ?? DEFAULT_TAX_RATES;
+  const defaultPct = params.defaultRetentionPercent ?? 5;
+  const lockMonths = params.lockMonths ?? 12;
+  const asOfMonth = params.asOfDate.slice(0, 7);
+
+  const validRunIds = new Set(
+    params.payrollRuns
+      .filter((r) => !r.archived && !r.reversedByRunId)
+      .map((r) => r.id),
+  );
+
+  const paidRetentionBonuses = new Map<string, Paise>();
+  for (const b of params.bonuses ?? []) {
+    if (
+      !b.archived &&
+      b.status === 'paid' &&
+      b.trigger.toLowerCase().includes('retention')
+    ) {
+      paidRetentionBonuses.set(
+        b.person,
+        (paidRetentionBonuses.get(b.person) ?? 0) + b.amount,
+      );
+    }
+  }
+
+  const rows: RetentionPersonSummary[] = params.people
+    .filter((p) => !p.archived)
+    .map((person) => {
+      const retentionPercent = person.retentionPercent ?? defaultPct;
+      const monthlyRetentionAmount =
+        person.status === 'exited' || retentionPercent <= 0
+          ? 0
+          : calculateMonthlyRetentionHoldback(person.monthlyGross, retentionPercent);
+
+      const projected12MonthTotal =
+        retentionPercent <= 0
+          ? 0
+          : calculateMonthlyRetentionHoldback(person.monthlyGross, retentionPercent) *
+            lockMonths;
+
+      const sampleWithout = calculatePayslip({
+        person,
+        month: asOfMonth,
+        rates,
+        applyRetention: false,
+      });
+      const sampleWith = calculatePayslip({
+        person,
+        month: asOfMonth,
+        rates,
+        applyRetention: retentionPercent > 0,
+        retentionPercentOverride: retentionPercent,
+      });
+
+      const personRetentionSlips = params.payslips.filter(
+        (s) =>
+          !s.archived &&
+          s.person === person.id &&
+          validRunIds.has(s.run) &&
+          (s.retentionHoldback ?? 0) > 0,
+      );
+
+      const monthsHeldFromPayslips = personRetentionSlips.length;
+      const actualHeldFromPayslips = personRetentionSlips.reduce(
+        (sum, s) => sum + (s.retentionHoldback ?? 0),
+        0,
+      );
+
+      const refEndDate = person.exitDate ?? params.asOfDate;
+      const elapsedMonths = monthDiff(person.joinDate, refEndDate);
+      const effectiveCompletedMonths =
+        monthsHeldFromPayslips > 0 ? monthsHeldFromPayslips : elapsedMonths;
+      const remainingLockMonths = Math.max(0, lockMonths - effectiveCompletedMonths);
+
+      const paidBonusAmount = paidRetentionBonuses.get(person.id) ?? 0;
+
+      let status: RetentionPersonSummary['status'] = 'accruing';
+      let payoutDueAmount = 0;
+      let forfeitedAmount = 0;
+
+      if (retentionPercent <= 0) {
+        status = 'disabled';
+      } else if (paidBonusAmount > 0 && remainingLockMonths === 0) {
+        status = 'paid_out';
+      } else if (person.status === 'exited' && effectiveCompletedMonths < lockMonths) {
+        status = 'forfeited';
+        forfeitedAmount =
+          actualHeldFromPayslips > 0
+            ? actualHeldFromPayslips
+            : calculateMonthlyRetentionHoldback(person.monthlyGross, retentionPercent) *
+              elapsedMonths;
+      } else if (effectiveCompletedMonths >= lockMonths) {
+        status = 'payout_ready';
+        payoutDueAmount =
+          actualHeldFromPayslips > 0 ? actualHeldFromPayslips : projected12MonthTotal;
+      }
+
+      return {
+        person,
+        retentionPercent,
+        monthlyRetentionAmount,
+        projected12MonthTotal,
+        projectedMonthlyNetWithoutRetention: sampleWithout.net,
+        projectedMonthlyNetWithRetention: sampleWith.net,
+        monthsHeldFromPayslips,
+        actualHeldFromPayslips,
+        elapsedMonths,
+        remainingLockMonths,
+        status,
+        payoutDueAmount,
+        forfeitedAmount,
+      };
+    });
+
+  return {
+    rows,
+    lockMonths,
+    totalMonthlyHoldback: rows
+      .filter((r) => r.person.status !== 'exited' && r.person.status !== 'planned')
+      .reduce((s, r) => s + r.monthlyRetentionAmount, 0),
+    totalProjected12MonthPool: rows
+      .filter((r) => r.person.status !== 'exited')
+      .reduce((s, r) => s + r.projected12MonthTotal, 0),
+    totalActualHeldFromPayslips: rows.reduce((s, r) => s + r.actualHeldFromPayslips, 0),
+    totalPayoutReady: rows.reduce((s, r) => s + r.payoutDueAmount, 0),
+    totalPaidOut: Array.from(paidRetentionBonuses.values()).reduce((s, v) => s + v, 0),
+    totalForfeited: rows.reduce((s, r) => s + r.forfeitedAmount, 0),
+  };
+}
+
+export interface YearCompensationProjection {
+  yearNumber: 1 | 2 | 3 | 4 | 5;
+  label: string;
+  headcount: number;
+  grossAnnual: Paise;
+  grossMonthlyAvg: Paise;
+  employerPfAnnual: Paise;
+  gratuityAnnual: Paise;
+  healthInsuranceAnnual: Paise;
+  totalCtcAnnual: Paise;
+  totalCtcMonthlyAvg: Paise;
+  retentionHeldAnnual: Paise;
+  netCashSalaryIssuedAnnual: Paise;
+}
+
+export function calculate5YearCompensationPlan(params: {
+  people: Person[];
+  annualIncrementPercent?: number;
+  rates?: TaxRateConfig;
+  healthInsuranceAnnualPerPerson?: Paise;
+  defaultRetentionPercent?: number;
+}): {
+  years: YearCompensationProjection[];
+  totals: {
+    grossAnnual: Paise;
+    employerPfAnnual: Paise;
+    gratuityAnnual: Paise;
+    healthInsuranceAnnual: Paise;
+    totalCtcAnnual: Paise;
+    retentionHeldAnnual: Paise;
+  };
+} {
+  const rates = params.rates ?? DEFAULT_TAX_RATES;
+  const increment = (params.annualIncrementPercent ?? 9) / 100;
+  const defaultIns = params.healthInsuranceAnnualPerPerson ?? inrToPaise(12000);
+  const defaultRetPct = params.defaultRetentionPercent ?? 5;
+  const activePeople = params.people.filter((p) => !p.archived && p.status !== 'exited');
+
+  const years: YearCompensationProjection[] = ([1, 2, 3, 4, 5] as const).map((yr) => {
+    const scale = Math.pow(1 + increment, yr - 1);
+    let grossAnnual = 0;
+    let employerPfAnnual = 0;
+    let gratuityAnnual = 0;
+    let healthInsuranceAnnual = 0;
+    let retentionHeldAnnual = 0;
+
+    for (const p of activePeople) {
+      const scaledMonthlyGross = Math.round(p.monthlyGross * scale);
+      const basicPct = p.basicPercent ?? rates.defaultBasicPercent;
+      const monthlyBasic = Math.round((scaledMonthlyGross * basicPct) / 100);
+      const pfWage = Math.min(monthlyBasic, rates.pfWageCap);
+      const monthlyErPf = Math.round(pfWage * rates.employerPfRate);
+
+      grossAnnual += scaledMonthlyGross * 12;
+      employerPfAnnual += monthlyErPf * 12;
+      gratuityAnnual += calculateAnnualGratuityProvision(scaledMonthlyGross, basicPct);
+      healthInsuranceAnnual += p.healthInsuranceAnnual ?? defaultIns;
+
+      const retPct = p.retentionPercent ?? defaultRetPct;
+      retentionHeldAnnual +=
+        calculateMonthlyRetentionHoldback(scaledMonthlyGross, retPct) * 12;
+    }
+
+    const totalCtcAnnual =
+      grossAnnual + employerPfAnnual + gratuityAnnual + healthInsuranceAnnual;
+
+    return {
+      yearNumber: yr,
+      label: `Year ${yr}`,
+      headcount: activePeople.length,
+      grossAnnual,
+      grossMonthlyAvg: Math.round(grossAnnual / 12),
+      employerPfAnnual,
+      gratuityAnnual,
+      healthInsuranceAnnual,
+      totalCtcAnnual,
+      totalCtcMonthlyAvg: Math.round(totalCtcAnnual / 12),
+      retentionHeldAnnual,
+      netCashSalaryIssuedAnnual: grossAnnual - retentionHeldAnnual,
+    };
+  });
+
+  const totals = {
+    grossAnnual: years.reduce((s, y) => s + y.grossAnnual, 0),
+    employerPfAnnual: years.reduce((s, y) => s + y.employerPfAnnual, 0),
+    gratuityAnnual: years.reduce((s, y) => s + y.gratuityAnnual, 0),
+    healthInsuranceAnnual: years.reduce((s, y) => s + y.healthInsuranceAnnual, 0),
+    totalCtcAnnual: years.reduce((s, y) => s + y.totalCtcAnnual, 0),
+    retentionHeldAnnual: years.reduce((s, y) => s + y.retentionHeldAnnual, 0),
+  };
+
+  return { years, totals };
 }

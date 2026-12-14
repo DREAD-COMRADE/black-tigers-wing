@@ -35,6 +35,8 @@ export interface Person extends BaseRecord {
   tdsMonthly: Paise;
   bankRefLast4: string;
   pcAsset: string | null;
+  retentionPercent?: number;
+  healthInsuranceAnnual?: Paise;
 }
 
 export type SalaryChangeStatus = 'proposed' | 'approved' | 'rejected';
@@ -60,6 +62,26 @@ export interface Bonus extends BaseRecord {
   status: BonusStatus;
 }
 
+export type IncentiveMilestoneKey =
+  | 'stage_1_vertical_slice'
+  | 'stage_2_alpha'
+  | 'stage_3_launch'
+  | 'custom';
+
+export type IncentiveStatus = 'planned' | 'eligible' | 'approved' | 'paid' | 'forfeited';
+
+export interface Incentive extends BaseRecord {
+  person: string;
+  milestoneKey: IncentiveMilestoneKey;
+  milestoneLabel: string;
+  stageId: string | null;
+  targetAmount: Paise;
+  percentOfAnnualGross: number;
+  trigger: string;
+  payMonth: string; // YYYY-MM
+  status: IncentiveStatus;
+}
+
 export type PayrollRunStatus = 'draft' | 'approved' | 'paid';
 
 export interface PayrollRun extends BaseRecord {
@@ -68,6 +90,7 @@ export interface PayrollRun extends BaseRecord {
   approvedOn: string | null;
   reversedByRunId?: string | null;
   reversalReason?: string | null;
+  retentionApplied?: boolean;
 }
 
 export interface DeductionItem {
@@ -92,6 +115,7 @@ export interface Payslip extends BaseRecord {
   unpaidAmount: Paise;
   advanceRecovery: Paise;
   otherDeduction: DeductionItem | null;
+  retentionHoldback?: Paise;
   net: Paise;
   dueDate: string;
   paidDate: string | null;
@@ -255,6 +279,26 @@ export interface TaxRateConfig {
   ptDueDates: string[]; // ['09-30', '03-31']
 }
 
+export interface Section5Allowance {
+  id: string;
+  label: string;
+  amount: Paise;
+  stageWindow: string;
+  notes: string;
+}
+
+export interface StudioPlanExtras {
+  annualIncrementPercent: number;
+  defaultRetentionPercent: number;
+  retentionLockMonths: number;
+  healthInsuranceAnnualPerPerson: Paise;
+  officeRentDeposit: Paise;
+  recoverableGstCredit: Paise;
+  generatorCapex: Paise;
+  year4HardwareRefresh: Paise;
+  section5Allowances: Section5Allowance[];
+}
+
 export interface StudioSettings {
   id: 'default';
   studioName: string;
@@ -270,6 +314,7 @@ export interface StudioSettings {
   sharedHardwareContingencyPercent: number;
   lastEmployeeSequence: number;
   employeeDirectory: EmployeeDirectory;
+  planExtras: StudioPlanExtras;
 }
 
 export interface PushBackupRecord {
@@ -287,6 +332,7 @@ export interface StudioBackupPayload {
   people: Person[];
   salaryChanges: SalaryChange[];
   bonuses: Bonus[];
+  incentives?: Incentive[];
   payrollRuns: PayrollRun[];
   payslips: Payslip[];
   advances: Advance[];

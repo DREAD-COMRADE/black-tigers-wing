@@ -3,8 +3,19 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import { ReadOnlyField } from '../components/ReadOnlyField';
 import { useTheme } from '../components/ThemeContext';
+import { calculateMonthlyRunningCostTotal } from '../calculations/finance';
+import { calculate5YearCompensationPlan } from '../calculations/payroll';
 import { studioDb } from '../db/studioDb';
-import type { Expense, Income, Stage, StageStatus } from '../types/models';
+import type {
+  Expense,
+  Income,
+  Person,
+  RunningCost,
+  Section5Allowance,
+  Stage,
+  StageStatus,
+  StudioSettings,
+} from '../types/models';
 import {
   formatDateDDMMMYYYY,
   formatINR,
@@ -12,12 +23,16 @@ import {
   inrToPaise,
   paiseToInr,
 } from '../utils/format';
+import { PDF_SETUP_SUMMARY, PDF_STAGE_ALLOCATIONS } from '../utils/studioPlan';
 import { useBeforeUnloadWarning } from '../utils/useUnsavedChanges';
 
 interface FundingPlanScreenProps {
   stages: Stage[];
   incomes: Income[];
   expenses: Expense[];
+  people: Person[];
+  runningCosts: RunningCost[];
+  settings: StudioSettings;
   onRefresh: () => void;
 }
 
@@ -25,9 +40,13 @@ export function FundingPlanScreen({
   stages,
   incomes,
   expenses,
+  people,
+  runningCosts,
+  settings,
   onRefresh,
 }: FundingPlanScreenProps) {
   const t = useTheme();
+  const planExtras = settings.planExtras;
   const [selectedStage, setSelectedStage] = useState<Stage | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [amountInr, setAmountInr] = useState('');
@@ -36,6 +55,18 @@ export function FundingPlanScreen({
   const [gate, setGate] = useState('');
   const [status, setStatus] = useState<StageStatus>('planned');
   const [pendingDiscard, setPendingDiscard] = useState<(() => void) | null>(null);
+
+  // Editable Section 5 Allowances & Recoverable Capital
+  const [editingAllowance, setEditingAllowance] = useState<Section5Allowance | null>(null);
+  const [allowanceAmountInr, setAllowanceAmountInr] = useState('');
+  const [allowanceWindow, setAllowanceWindow] = useState('');
+  const [allowanceNotes, setAllowanceNotes] = useState('');
+
+  const [editingCapital, setEditingCapital] = useState(false);
+  const [depositInr, setDepositInr] = useState(String(paiseToInr(planExtras.officeRentDeposit)));
+  const [gstCreditInr, setGstCreditInr] = useState(String(paiseToInr(planExtras.recoverableGstCredit)));
+  const [y4RefreshInr, setY4RefreshInr] = useState(String(paiseToInr(planExtras.year4HardwareRefresh)));
+  const [includeGenerator, setIncludeGenerator] = useState(true);
 
   const stageRows = useMemo(() => {
     return stages.map((st) => {
@@ -55,6 +86,58 @@ export function FundingPlanScreen({
     .filter((i) => !i.archived)
     .reduce((s, i) => s + i.amount, 0);
   const stillToRaise = Math.max(0, totalTarget - totalReceived);
+
+  const compPlan = useMemo(
+    () =>
+      calculate5YearCompensationPlan({
+        people,
+        annualIncrementPercent: planExtras.annualIncrementPercent,
+        rates: settings.rates,
+        healthInsuranceAnnualPerPerson: planExtras.healthInsuranceAnnualPerPerson,
+        defaultRetentionPercent: planExtras.defaultRetentionPercent,
+      }),
+    [people, settings.rates, planExtras],
+  );
+
+  const y1RunningMonthly = calculateMonthlyRunningCostTotal(runningCosts);
+  const y1PayrollCtcMonthly = compPlan.years[0]?.totalCtcMonthlyAvg ?? 0;
+  const y1TotalMonthlyBurn = y1PayrollCtcMonthly + y1RunningMonthly;
+  const section5Total = planExtras.section5Allowances.reduce((s, a) => s + a.amount, 0);
+  const recoverableTotal = planExtras.officeRentDeposit + planExtras.recoverableGstCredit;
+
+  async function handleSaveAllowance(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingAllowance) return;
+    const updated = planExtras.section5Allowances.map((a) =>
+      a.id === editingAllowance.id
+        ? {
+            ...a,
+            amount: inrToPaise(Number(allowanceAmountInr || 0)),
+            stageWindow: allowanceWindow.trim(),
+            notes: allowanceNotes.trim(),
+          }
+        : a,
+    );
+    await studioDb.updateSettings({
+      planExtras: { ...planExtras, section5Allowances: updated },
+    });
+    setEditingAllowance(null);
+    onRefresh();
+  }
+
+  async function handleSaveCapital(e: React.FormEvent) {
+    e.preventDefault();
+    await studioDb.updateSettings({
+      planExtras: {
+        ...planExtras,
+        officeRentDeposit: inrToPaise(Number(depositInr || 0)),
+        recoverableGstCredit: inrToPaise(Number(gstCreditInr || 0)),
+        year4HardwareRefresh: inrToPaise(Number(y4RefreshInr || 0)),
+      },
+    });
+    setEditingCapital(false);
+    onRefresh();
+  }
 
   const isDirty = Boolean(
     isEditing &&
@@ -132,11 +215,13 @@ export function FundingPlanScreen({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {stageRows.map(({ stage, received, spent, remainingToRaise }) => {
           const pct = stage.amount > 0 ? Math.min(100, Math.round((received / stage.amount) * 100)) : 0;
+          const pdfAlloc = PDF_STAGE_ALLOCATIONS.find((p) => p.id === stage.id);
           return (
             <div key={stage.id} className={`border rounded p-4 ${t.surface} space-y-3`}>
               <div className="flex items-start justify-between">
                 <div>
                   <h3 className="text-base font-semibold">{stage.name}</h3>
+                  {pdfAlloc && <p className={`text-[11px] ${t.muted}`}>{pdfAlloc.window}</p>}
                   <span className={`inline-block mt-1 px-2 py-0.5 text-xs rounded ${t.badge}`}>
                     {stage.status}
                   </span>
@@ -155,6 +240,14 @@ export function FundingPlanScreen({
                   <span className={t.muted}>Target Budget</span>
                   <span className="font-mono font-semibold">{formatINRCompact(stage.amount)}</span>
                 </div>
+                {pdfAlloc && (
+                  <div className="flex justify-between">
+                    <span className={t.muted}>Base Plan / Sec 5 Allowance</span>
+                    <span className="font-mono">
+                      {formatINRCompact(pdfAlloc.basePlanCost)} + {formatINRCompact(pdfAlloc.allowances)}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className={t.muted}>Actual Received</span>
                   <span className="font-mono">{formatINR(received)}</span>
@@ -187,6 +280,297 @@ export function FundingPlanScreen({
           );
         })}
       </div>
+
+      {/* Setup & Working Capital Plan (from Chennai Studio Budget PDF) */}
+      <div className={`border rounded p-4 ${t.surface} space-y-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold">
+              5-Year Studio Capital & Setup Issuance Plan
+            </h3>
+            <p className={`text-xs ${t.muted}`}>
+              Full reconciliation across One-Time Setup, Refundable Deposits, Recoverable GST, Year 4 Hardware Refresh, and Section 5 Allowances.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 text-xs">
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeGenerator}
+                onChange={(e) => setIncludeGenerator(e.target.checked)}
+              />
+              <span>Include ₹5.00L Generator</span>
+            </label>
+            {!editingCapital && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDepositInr(String(paiseToInr(planExtras.officeRentDeposit)));
+                  setGstCreditInr(String(paiseToInr(planExtras.recoverableGstCredit)));
+                  setY4RefreshInr(String(paiseToInr(planExtras.year4HardwareRefresh)));
+                  setEditingCapital(true);
+                }}
+                className={`px-3 py-1.5 rounded ${t.btnSecondary} cursor-pointer`}
+              >
+                Edit Deposits & Refresh
+              </button>
+            )}
+          </div>
+        </div>
+
+        {editingCapital && (
+          <form onSubmit={handleSaveCapital} className={`grid grid-cols-1 sm:grid-cols-4 gap-3 p-3 border rounded ${t.surfaceMuted} text-xs items-end`}>
+            <div>
+              <label className="block font-medium mb-1">6m Rent Deposit (₹)</label>
+              <input
+                type="number"
+                min={0}
+                value={depositInr}
+                onChange={(e) => setDepositInr(e.target.value)}
+                className={`w-full px-3 py-1.5 rounded ${t.input}`}
+              />
+            </div>
+            <div>
+              <label className="block font-medium mb-1">Recoverable GST Credit (₹)</label>
+              <input
+                type="number"
+                min={0}
+                value={gstCreditInr}
+                onChange={(e) => setGstCreditInr(e.target.value)}
+                className={`w-full px-3 py-1.5 rounded ${t.input}`}
+              />
+            </div>
+            <div>
+              <label className="block font-medium mb-1">Year 4 HW Refresh (₹)</label>
+              <input
+                type="number"
+                min={0}
+                value={y4RefreshInr}
+                onChange={(e) => setY4RefreshInr(e.target.value)}
+                className={`w-full px-3 py-1.5 rounded ${t.input}`}
+              />
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setEditingCapital(false)}
+                className={`px-3 py-1.5 rounded ${t.btnSecondary} cursor-pointer`}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className={`px-3 py-1.5 rounded ${t.btnPrimary} cursor-pointer`}
+              >
+                Save
+              </button>
+            </div>
+          </form>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div className={`border rounded p-3 ${t.surfaceMuted} space-y-1.5`}>
+            <p className="font-semibold uppercase tracking-wider text-[11px]">
+              One-Time Studio Setup ({includeGenerator ? 'With Generator' : 'Without Generator'})
+            </p>
+            <div className="flex justify-between">
+              <span className={t.muted}>8 Standard Workstations</span>
+              <span className="font-mono">{formatINR(PDF_SETUP_SUMMARY.standardSeatsTotal)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className={t.muted}>5 Upgraded 3D Workstations</span>
+              <span className="font-mono">{formatINR(PDF_SETUP_SUMMARY.upgraded3DSeatsTotal)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className={t.muted}>8% Seat Price Contingency</span>
+              <span className="font-mono">{formatINR(PDF_SETUP_SUMMARY.seatContingency8Pct)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className={t.muted}>Block A — Shared IT & Network</span>
+              <span className="font-mono">{formatINR(PDF_SETUP_SUMMARY.blockAItInfra)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className={t.muted}>Block B — Office Fit-Out & AC</span>
+              <span className="font-mono">
+                {formatINR(
+                  includeGenerator
+                    ? PDF_SETUP_SUMMARY.blockBFitoutWithGenerator
+                    : PDF_SETUP_SUMMARY.blockBFitoutWithoutGenerator,
+                )}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className={t.muted}>10% Contingency (Blocks A+B)</span>
+              <span className="font-mono">
+                {formatINR(
+                  includeGenerator
+                    ? PDF_SETUP_SUMMARY.sharedContingency10PctWithGen
+                    : PDF_SETUP_SUMMARY.sharedContingency10PctWithoutGen,
+                )}
+              </span>
+            </div>
+            <div className={`flex justify-between pt-1.5 border-t ${t.border} font-semibold`}>
+              <span>Total One-Time Setup</span>
+              <span className="font-mono">
+                {formatINR(
+                  includeGenerator
+                    ? PDF_SETUP_SUMMARY.totalSetupWithGenerator
+                    : PDF_SETUP_SUMMARY.totalSetupWithoutGenerator,
+                )}
+              </span>
+            </div>
+          </div>
+
+          <div className={`border rounded p-3 ${t.surfaceMuted} space-y-1.5`}>
+            <p className="font-semibold uppercase tracking-wider text-[11px]">
+              Monthly Burn, Reserves & Recoverables
+            </p>
+            <div className="flex justify-between">
+              <span className={t.muted}>Y1 Monthly Payroll CTC (incl. PF, Gratuity, Ins.)</span>
+              <span className="font-mono">{formatINR(y1PayrollCtcMonthly)}/mo</span>
+            </div>
+            <div className="flex justify-between">
+              <span className={t.muted}>Y1 Monthly Studio & Software Overhead</span>
+              <span className="font-mono">{formatINR(y1RunningMonthly)}/mo</span>
+            </div>
+            <div className="flex justify-between font-medium">
+              <span>Live Total Y1 Burn / Month</span>
+              <span className="font-mono">{formatINR(y1TotalMonthlyBurn)}/mo</span>
+            </div>
+            <div className="flex justify-between">
+              <span className={t.muted}>Suggested 6-Month Reserve (Live)</span>
+              <span className="font-mono">{formatINR(y1TotalMonthlyBurn * 6)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className={t.muted}>Refundable Rent Deposit (6m)</span>
+              <span className="font-mono">{formatINR(planExtras.officeRentDeposit)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className={t.muted}>Upfront Recoverable GST Input Credit</span>
+              <span className="font-mono">{formatINR(planExtras.recoverableGstCredit)}</span>
+            </div>
+            <div className={`flex justify-between pt-1.5 border-t ${t.border} font-semibold`}>
+              <span>Year 4 Hardware Refresh Reserve</span>
+              <span className="font-mono">{formatINR(planExtras.year4HardwareRefresh)}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Section 5 Allowances (₹83L outside base plan) */}
+      <div className={`border rounded p-4 ${t.surface} space-y-3`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold">
+              Section 5 Production & Launch Allowances ({formatINRCompact(section5Total)})
+            </h3>
+            <p className={`text-xs ${t.muted}`}>
+              Additional funding lines included in Stages 2 & 3 outside the base Y1–Y5 running budget. Click a row to edit.
+            </p>
+          </div>
+          <div className={`px-3 py-1.5 rounded border ${t.surfaceMuted} text-xs font-mono`}>
+            5-Yr Target Reconciliation: Base + {formatINRCompact(section5Total)} Sec 5 +{' '}
+            {formatINRCompact(recoverableTotal)} Deposit/GST = {formatINRCompact(totalTarget)}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className={t.tableHeader}>
+                <th className="py-2 px-3 text-left">Allowance Line</th>
+                <th className="py-2 px-3 text-left">Stage Window</th>
+                <th className="py-2 px-3 text-left">Scope</th>
+                <th className="py-2 px-3 text-right">Budget</th>
+                <th className="py-2 px-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {planExtras.section5Allowances.map((a) => (
+                <tr key={a.id} className={`border-b ${t.border} last:border-b-0`}>
+                  <td className="py-2 px-3 font-medium">{a.label}</td>
+                  <td className="py-2 px-3 whitespace-nowrap">{a.stageWindow}</td>
+                  <td className={`py-2 px-3 ${t.muted}`}>{a.notes}</td>
+                  <td className="py-2 px-3 text-right font-mono font-semibold">
+                    {formatINRCompact(a.amount)}
+                  </td>
+                  <td className="py-2 px-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingAllowance(a);
+                        setAllowanceAmountInr(String(paiseToInr(a.amount)));
+                        setAllowanceWindow(a.stageWindow);
+                        setAllowanceNotes(a.notes);
+                      }}
+                      className={`px-2 py-1 rounded ${t.btnSecondary} cursor-pointer`}
+                    >
+                      Edit
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Edit Section 5 Allowance Modal */}
+      <Modal
+        open={Boolean(editingAllowance)}
+        title={`Edit Allowance — ${editingAllowance?.label ?? ''}`}
+        onClose={() => setEditingAllowance(null)}
+      >
+        <form onSubmit={handleSaveAllowance} className="space-y-3 text-sm">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium mb-1">Amount (₹)</label>
+              <input
+                type="number"
+                min={0}
+                value={allowanceAmountInr}
+                onChange={(e) => setAllowanceAmountInr(e.target.value)}
+                className={`w-full px-3 py-1.5 rounded ${t.input}`}
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Stage Window</label>
+              <input
+                type="text"
+                value={allowanceWindow}
+                onChange={(e) => setAllowanceWindow(e.target.value)}
+                className={`w-full px-3 py-1.5 rounded ${t.input}`}
+                required
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Scope / Notes</label>
+            <input
+              type="text"
+              value={allowanceNotes}
+              onChange={(e) => setAllowanceNotes(e.target.value)}
+              className={`w-full px-3 py-1.5 rounded ${t.input}`}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingAllowance(null)}
+              className={`px-3 py-1.5 text-xs rounded ${t.btnSecondary} cursor-pointer`}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={`px-4 py-1.5 text-xs rounded ${t.btnPrimary} cursor-pointer`}
+            >
+              Save
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal
         open={Boolean(selectedStage)}

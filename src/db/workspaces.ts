@@ -1,7 +1,7 @@
 // Draft workspaces: separate databases. Nothing reaches Main until you push it.
 export const MAIN_DB = 'DreadComradeStudioDB';
 export interface Draft { id: string; name: string; created: string; base: Record<string, string> }
-export const PUSH_TABLES = ['people', 'salaryChanges', 'bonuses', 'advances', 'incomes', 'expenses',
+export const PUSH_TABLES = ['people', 'salaryChanges', 'bonuses', 'incentives', 'advances', 'incomes', 'expenses',
   'runningCosts', 'assets', 'priceQuotes', 'defects', 'stages'] as const;
 
 const store = () => (typeof localStorage === 'undefined' ? null : localStorage);

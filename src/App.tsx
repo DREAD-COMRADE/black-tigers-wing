@@ -26,6 +26,7 @@ import type {
   ChangeLog,
   Defect,
   Expense,
+  Incentive,
   Income,
   PayrollRun,
   Payslip,
@@ -57,6 +58,7 @@ interface AppDataState {
   people: Person[];
   salaryChanges: SalaryChange[];
   bonuses: Bonus[];
+  incentives: Incentive[];
   payrollRuns: PayrollRun[];
   payslips: Payslip[];
   advances: Advance[];
@@ -87,6 +89,7 @@ export function App() {
     people: [],
     salaryChanges: [],
     bonuses: [],
+    incentives: [],
     payrollRuns: [],
     payslips: [],
     advances: [],
@@ -154,6 +157,7 @@ export function App() {
         people,
         salaryChanges,
         bonuses,
+        incentives,
         payrollRuns,
         payslips,
         advances,
@@ -170,6 +174,7 @@ export function App() {
         studioDb.listPeople(true),
         studioDb.listSalaryChanges(),
         studioDb.listBonuses(),
+        studioDb.listIncentives(),
         studioDb.listPayrollRuns(),
         studioDb.listPayslips(),
         studioDb.listAdvances(),
@@ -190,6 +195,7 @@ export function App() {
         people,
         salaryChanges,
         bonuses,
+        incentives,
         payrollRuns,
         payslips,
         advances,
@@ -597,6 +603,9 @@ export function App() {
                     stages={data.stages}
                     incomes={data.incomes}
                     expenses={data.expenses}
+                    people={data.people}
+                    runningCosts={data.runningCosts}
+                    settings={data.settings}
                     onRefresh={refresh}
                   />
                 )}
@@ -633,7 +642,11 @@ export function App() {
                     people={data.people}
                     salaryChanges={data.salaryChanges}
                     bonuses={data.bonuses}
+                    incentives={data.incentives}
+                    payrollRuns={data.payrollRuns}
+                    payslips={data.payslips}
                     stages={data.stages}
+                    settings={data.settings}
                     selectedMonth={selectedMonth}
                     onRefresh={refresh}
                   />

@@ -91,6 +91,12 @@ export function PayslipModal({
                   <span className="font-mono">{formatINR(payslip.otherDeduction.amount)}</span>
                 </div>
               )}
+              {(payslip.retentionHoldback ?? 0) > 0 && (
+                <div className="flex justify-between">
+                  <span>Retention Holdback (12m lock)</span>
+                  <span className="font-mono">{formatINR(payslip.retentionHoldback ?? 0)}</span>
+                </div>
+              )}
             </div>
           </div>
 

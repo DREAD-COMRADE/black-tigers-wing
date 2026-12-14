@@ -1,5 +1,6 @@
 import type {
   Asset,
+  Incentive,
   Person,
   PriceQuote,
   RunningCost,
@@ -9,6 +10,11 @@ import type {
 import { DEFAULT_TAX_RATES } from '../calculations/payroll';
 import { createDefaultEmployeeDirectory } from '../utils/employeeId';
 import { inrToPaise } from '../utils/format';
+import {
+  MILESTONE_DEFINITIONS,
+  PDF_STAGE_ALLOCATIONS,
+  createDefaultPlanExtras,
+} from '../utils/studioPlan';
 
 const SEED_TIMESTAMP = '2026-12-14T00:00:00.000Z';
 const SEED_DATE = '2026-12-14';
@@ -54,6 +60,7 @@ export function createDefaultSettings(): StudioSettings {
     sharedHardwareContingencyPercent: 10,
     lastEmployeeSequence: 0,
     employeeDirectory: createDefaultEmployeeDirectory(),
+    planExtras: createDefaultPlanExtras(),
   };
 }
 
@@ -90,6 +97,7 @@ export function createSeedData(): {
   priceQuotes: PriceQuote[];
   runningCosts: RunningCost[];
   stages: Stage[];
+  incentives: Incentive[];
 } {
   const settings = createDefaultSettings();
 
@@ -124,6 +132,8 @@ export function createSeedData(): {
       tdsMonthly: 0,
       bankRefLast4: '',
       pcAsset: pcAssetId,
+      retentionPercent: 5,
+      healthInsuranceAnnual: inrToPaise(12000),
     });
 
     // Workstation tower cost (CPU + GPU + RAM + SSD + Board + PSU/Case/Cooler)
@@ -385,48 +395,45 @@ export function createSeedData(): {
     ],
   }));
 
-  // Funding Stages (Section 9)
-  const stages: Stage[] = [
-    {
-      id: 'stg_01',
-      created: SEED_TIMESTAMP,
-      updated: SEED_TIMESTAMP,
-      notes: 'Planned Stage 1 funding (not yet received)',
-      attachments: [],
-      name: 'Stage 1',
-      amount: inrToPaise(30470000),
-      startDate: null,
-      endDate: null,
-      gate: 'Stage 1 milestone gate (TBD)',
-      status: 'planned',
-    },
-    {
-      id: 'stg_02',
-      created: SEED_TIMESTAMP,
-      updated: SEED_TIMESTAMP,
-      notes: 'Planned Stage 2 funding (not yet received)',
-      attachments: [],
-      name: 'Stage 2',
-      amount: inrToPaise(15300000),
-      startDate: null,
-      endDate: null,
-      gate: 'Stage 2 milestone gate (TBD)',
-      status: 'planned',
-    },
-    {
-      id: 'stg_03',
-      created: SEED_TIMESTAMP,
-      updated: SEED_TIMESTAMP,
-      notes: 'Planned Stage 3 funding (not yet received)',
-      attachments: [],
-      name: 'Stage 3',
-      amount: inrToPaise(35166000),
-      startDate: null,
-      endDate: null,
-      gate: 'Stage 3 milestone gate (TBD)',
-      status: 'planned',
-    },
-  ];
+  // Funding Stages (Investment Plan PDF — Stages 1–3)
+  const stages: Stage[] = PDF_STAGE_ALLOCATIONS.map((alloc) => ({
+    id: alloc.id,
+    created: SEED_TIMESTAMP,
+    updated: SEED_TIMESTAMP,
+    notes: `${alloc.window}. ${alloc.notes}`,
+    attachments: [],
+    name: alloc.name,
+    amount: alloc.targetAmount,
+    startDate: null,
+    endDate: null,
+    gate: alloc.gate,
+    status: 'planned',
+  }));
+
+  // Milestone Incentives (Stage 1 Vertical Slice, Stage 2 Alpha, Stage 3 Launch)
+  const incentives: Incentive[] = [];
+  for (const person of people) {
+    const annualGross = person.monthlyGross * 12;
+    MILESTONE_DEFINITIONS.forEach((m, idx) => {
+      const targetAmount = Math.round((annualGross * m.defaultPercentAnnualGross) / 100);
+      incentives.push({
+        id: `inc_${person.id}_${idx + 1}`,
+        created: SEED_TIMESTAMP,
+        updated: SEED_TIMESTAMP,
+        notes: `${m.defaultPercentAnnualGross}% of Year 1 annual gross target on gate sign-off`,
+        attachments: [],
+        person: person.id,
+        milestoneKey: m.key,
+        milestoneLabel: m.label,
+        stageId: m.stageId,
+        targetAmount,
+        percentOfAnnualGross: m.defaultPercentAnnualGross,
+        trigger: m.trigger,
+        payMonth: m.defaultPayMonth,
+        status: 'planned',
+      });
+    });
+  }
 
   return {
     settings,
@@ -435,5 +442,6 @@ export function createSeedData(): {
     priceQuotes,
     runningCosts,
     stages,
+    incentives,
   };
 }

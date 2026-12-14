@@ -6,6 +6,7 @@ import {
   bonusSchema,
   defectSchema,
   expenseSchema,
+  incentiveSchema,
   incomeSchema,
   payrollRunSchema,
   payslipSchema,
@@ -24,6 +25,7 @@ import type {
   ChangeLog,
   Defect,
   Expense,
+  Incentive,
   Income,
   PayrollRun,
   Payslip,
@@ -52,11 +54,13 @@ import {
   maxSequenceInCodes,
   nextEmployeeId,
 } from '../utils/employeeId';
+import { createDefaultPlanExtras } from '../utils/studioPlan';
 
 export class StudioDexieDB extends Dexie {
   people!: Table<Person, string>;
   salaryChanges!: Table<SalaryChange, string>;
   bonuses!: Table<Bonus, string>;
+  incentives!: Table<Incentive, string>;
   payrollRuns!: Table<PayrollRun, string>;
   payslips!: Table<Payslip, string>;
   advances!: Table<Advance, string>;
@@ -93,6 +97,9 @@ export class StudioDexieDB extends Dexie {
     this.version(2).stores({
       meta: 'key',
     });
+    this.version(3).stores({
+      incentives: 'id, person, milestoneKey, stageId, status, payMonth, archived',
+    });
   }
 }
 
@@ -125,6 +132,21 @@ export class StudioDatabase {
     const existingSettings = await this.db.settings.get('default');
     if (!existingSettings) {
       await this.seedBaseline();
+    } else if (!existingSettings.planExtras) {
+      const normalized = studioSettingsSchema.parse({
+        ...existingSettings,
+        lastEmployeeSequence: existingSettings.lastEmployeeSequence ?? 0,
+        employeeDirectory:
+          existingSettings.employeeDirectory ?? createDefaultEmployeeDirectory(),
+        planExtras: createDefaultPlanExtras(),
+      });
+      await this.db.settings.put(normalized);
+      if ((await this.db.incentives.count()) === 0) {
+        const seed = createSeedData();
+        if (seed.incentives.length > 0) {
+          await this.db.incentives.bulkPut(seed.incentives);
+        }
+      }
     }
     this.initialized = true;
   }
@@ -157,6 +179,7 @@ export class StudioDatabase {
         this.db.people,
         this.db.salaryChanges,
         this.db.bonuses,
+        this.db.incentives,
         this.db.payrollRuns,
         this.db.payslips,
         this.db.advances,
@@ -175,6 +198,7 @@ export class StudioDatabase {
           this.db.people.clear(),
           this.db.salaryChanges.clear(),
           this.db.bonuses.clear(),
+          this.db.incentives.clear(),
           this.db.payrollRuns.clear(),
           this.db.payslips.clear(),
           this.db.advances.clear(),
@@ -194,6 +218,9 @@ export class StudioDatabase {
         await this.db.priceQuotes.bulkPut(seed.priceQuotes);
         await this.db.runningCosts.bulkPut(seed.runningCosts);
         await this.db.stages.bulkPut(seed.stages);
+        if (seed.incentives.length > 0) {
+          await this.db.incentives.bulkPut(seed.incentives);
+        }
       },
     );
   }
@@ -311,9 +338,10 @@ export class StudioDatabase {
       ...s,
       lastEmployeeSequence: s.lastEmployeeSequence ?? 0,
       employeeDirectory: s.employeeDirectory ?? createDefaultEmployeeDirectory(),
+      planExtras: s.planExtras ?? createDefaultPlanExtras(),
     });
 
-    if (!s.employeeDirectory || s.lastEmployeeSequence === undefined) {
+    if (!s.employeeDirectory || s.lastEmployeeSequence === undefined || !s.planExtras) {
       await this.db.settings.put(normalized);
     }
     return normalized;
@@ -501,6 +529,41 @@ export class StudioDatabase {
     return this.updateEntity(this.db.bonuses, bonusSchema, 'bonus', id, patch);
   }
 
+  // --- Milestone Incentives ---
+  async listIncentives(): Promise<Incentive[]> {
+    await this.ensureSeeded();
+    return (await this.db.incentives.toArray()).filter((i) => !i.archived);
+  }
+
+  async createIncentive(
+    data: Omit<Incentive, keyof BaseRecord> & Partial<BaseRecord>,
+  ): Promise<Incentive> {
+    return this.insertEntity(this.db.incentives, incentiveSchema, 'inc', 'incentive', data);
+  }
+
+  async updateIncentive(id: string, patch: Partial<Incentive>): Promise<Incentive> {
+    return this.updateEntity(this.db.incentives, incentiveSchema, 'incentive', id, patch);
+  }
+
+  async approveIncentiveToBonus(incentiveId: string): Promise<{ incentive: Incentive; bonus: Bonus }> {
+    await this.ensureSeeded();
+    const existing = await this.db.incentives.get(incentiveId);
+    if (!existing) throw new Error(`Incentive (${incentiveId}) not found.`);
+    if (existing.status === 'forfeited') {
+      throw new Error('Forfeited incentive cannot be approved for payout.');
+    }
+    const incentive = await this.updateIncentive(incentiveId, { status: 'approved' });
+    const bonus = await this.createBonus({
+      person: incentive.person,
+      amount: incentive.targetAmount,
+      trigger: `${incentive.milestoneLabel} — ${incentive.trigger}`,
+      payMonth: incentive.payMonth,
+      status: 'approved',
+      notes: `Issued from incentive tracker (${incentive.id})`,
+    });
+    return { incentive, bonus };
+  }
+
   // --- Payroll Runs & Payslips (Safety rules enforced) ---
   async listPayrollRuns(): Promise<PayrollRun[]> {
     await this.ensureSeeded();
@@ -516,6 +579,7 @@ export class StudioDatabase {
   async generatePayrollDraft(
     month: string,
     unpaidDaysByPerson: Record<string, number> = {},
+    options?: { applyRetention?: boolean },
   ): Promise<{ run: PayrollRun; payslips: Payslip[] }> {
     await this.ensureSeeded();
     const existingRuns = await this.db.payrollRuns
@@ -547,6 +611,8 @@ export class StudioDatabase {
     const advances = await this.listAdvances();
     const { salaryDueDate } = getPayrollDueDates(month, settings.rates);
 
+    const applyRetention = Boolean(options?.applyRetention);
+
     const run = await this.insertEntity(
       this.db.payrollRuns,
       payrollRunSchema,
@@ -556,6 +622,7 @@ export class StudioDatabase {
         month,
         status: 'draft',
         approvedOn: null,
+        retentionApplied: applyRetention,
       },
     );
 
@@ -585,6 +652,7 @@ export class StudioDatabase {
         bonus,
         advanceRecovery,
         effectiveMonthlyGross: effectiveGross,
+        applyRetention,
       });
 
       if (calc.activeDays === 0) continue;
@@ -610,6 +678,7 @@ export class StudioDatabase {
           unpaidAmount: calc.unpaidAmount,
           advanceRecovery: calc.advanceRecovery,
           otherDeduction: calc.otherDeduction,
+          retentionHoldback: calc.retentionHoldback,
           net: calc.net,
           dueDate: salaryDueDate,
           paidDate: null,
@@ -670,6 +739,7 @@ export class StudioDatabase {
       tdsOverride: patch.TDS ?? existing.TDS,
       advanceRecovery: patch.advanceRecovery ?? existing.advanceRecovery,
       otherDeduction,
+      applyRetention: Boolean(run.retentionApplied) || (existing.retentionHoldback ?? 0) > 0,
     });
 
     return this.updateEntity(this.db.payslips, payslipSchema, 'payslip', payslipId, {
@@ -683,6 +753,7 @@ export class StudioDatabase {
       TDS: calc.TDS,
       advanceRecovery: calc.advanceRecovery,
       otherDeduction: calc.otherDeduction,
+      retentionHoldback: calc.retentionHoldback,
       net: calc.net,
       notes: patch.notes ?? existing.notes,
     });
@@ -983,6 +1054,7 @@ export class StudioDatabase {
       people: await this.db.people.toArray(),
       salaryChanges: await this.db.salaryChanges.toArray(),
       bonuses: await this.db.bonuses.toArray(),
+      incentives: await this.db.incentives.toArray(),
       payrollRuns: await this.db.payrollRuns.toArray(),
       payslips: await this.db.payslips.toArray(),
       advances: await this.db.advances.toArray(),
@@ -1028,6 +1100,7 @@ export class StudioDatabase {
         this.db.people,
         this.db.salaryChanges,
         this.db.bonuses,
+        this.db.incentives,
         this.db.payrollRuns,
         this.db.payslips,
         this.db.advances,
@@ -1046,6 +1119,7 @@ export class StudioDatabase {
           this.db.people.clear(),
           this.db.salaryChanges.clear(),
           this.db.bonuses.clear(),
+          this.db.incentives.clear(),
           this.db.payrollRuns.clear(),
           this.db.payslips.clear(),
           this.db.advances.clear(),
@@ -1063,6 +1137,7 @@ export class StudioDatabase {
         if (payload.people.length) await this.db.people.bulkPut(payload.people);
         if (payload.salaryChanges.length) await this.db.salaryChanges.bulkPut(payload.salaryChanges);
         if (payload.bonuses.length) await this.db.bonuses.bulkPut(payload.bonuses);
+        if (payload.incentives?.length) await this.db.incentives.bulkPut(payload.incentives);
         if (payload.payrollRuns.length) await this.db.payrollRuns.bulkPut(payload.payrollRuns);
         if (payload.payslips.length) await this.db.payslips.bulkPut(payload.payslips);
         if (payload.advances.length) await this.db.advances.bulkPut(payload.advances);
@@ -1093,6 +1168,7 @@ export class StudioDatabase {
       people: await this.db.people.toArray(),
       salaryChanges: await this.db.salaryChanges.toArray(),
       bonuses: await this.db.bonuses.toArray(),
+      incentives: await this.db.incentives.toArray(),
       payrollRuns: await this.db.payrollRuns.toArray(),
       payslips: await this.db.payslips.toArray(),
       advances: await this.db.advances.toArray(),
@@ -1127,6 +1203,7 @@ const PUSH_TABLE_SCHEMAS: Record<(typeof PUSH_TABLES)[number], z.ZodTypeAny> = {
   people: personSchema,
   salaryChanges: salaryChangeSchema,
   bonuses: bonusSchema,
+  incentives: incentiveSchema,
   advances: advanceSchema,
   incomes: incomeSchema,
   expenses: expenseSchema,
@@ -1141,6 +1218,7 @@ const TABLE_FRIENDLY_LABELS: Record<(typeof PUSH_TABLES)[number], string> = {
   people: 'Team Members',
   salaryChanges: 'Salary Changes',
   bonuses: 'Bonuses',
+  incentives: 'Milestone Incentives',
   advances: 'Advances',
   incomes: 'Income',
   expenses: 'Expenses',
@@ -1158,6 +1236,7 @@ export interface AiExportPayload {
   people: Person[];
   salaryChanges: SalaryChange[];
   bonuses: Bonus[];
+  incentives: Incentive[];
   advances: Advance[];
   incomes: Income[];
   expenses: Expense[];
@@ -1187,6 +1266,7 @@ export function buildAiExportPayload(
     people,
     salaryChanges: options.hideSalaries ? [] : snapshot.salaryChanges,
     bonuses: options.hideSalaries ? [] : snapshot.bonuses,
+    incentives: options.hideSalaries ? [] : snapshot.incentives ?? [],
     advances: options.hideSalaries ? [] : snapshot.advances,
     incomes: snapshot.incomes,
     expenses: snapshot.expenses,
@@ -1223,14 +1303,17 @@ export function validateAiImportPayload(
   const sanitized = {} as Record<(typeof PUSH_TABLES)[number], any[]>;
 
   for (const table of PUSH_TABLES) {
-    if (salariesHidden && ['salaryChanges', 'bonuses', 'advances'].includes(table)) {
-      sanitized[table] = [...(currentDraft[table] as any[])];
+    if (
+      salariesHidden &&
+      ['salaryChanges', 'bonuses', 'incentives', 'advances'].includes(table)
+    ) {
+      sanitized[table] = [...((currentDraft[table] as any[]) ?? [])];
       continue;
     }
 
     const rawList = obj[table];
     if (rawList === undefined) {
-      sanitized[table] = [...(currentDraft[table] as any[])];
+      sanitized[table] = [...((currentDraft[table] as any[]) ?? [])];
       continue;
     }
     if (!Array.isArray(rawList)) {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createDefaultEmployeeDirectory } from '../utils/employeeId';
+import { createDefaultPlanExtras } from '../utils/studioPlan';
 
 const paiseSchema = z.number().int().nonnegative();
 const signedPaiseSchema = z.number().int();
@@ -38,6 +39,8 @@ export const personSchema = z.object({
   tdsMonthly: paiseSchema,
   bankRefLast4: z.string().regex(/^(\d{4}|)$/, 'Bank reference must be empty or last 4 digits only'),
   pcAsset: z.string().nullable(),
+  retentionPercent: z.number().min(0).max(50).optional(),
+  healthInsuranceAnnual: paiseSchema.optional(),
 });
 
 export const salaryChangeSchema = z.object({
@@ -61,6 +64,19 @@ export const bonusSchema = z.object({
   status: z.enum(['planned', 'approved', 'paid', 'cancelled']),
 });
 
+export const incentiveSchema = z.object({
+  ...baseRecordFields,
+  person: z.string().min(1),
+  milestoneKey: z.enum(['stage_1_vertical_slice', 'stage_2_alpha', 'stage_3_launch', 'custom']),
+  milestoneLabel: z.string().min(1),
+  stageId: z.string().nullable(),
+  targetAmount: paiseSchema,
+  percentOfAnnualGross: z.number().min(0).max(200),
+  trigger: z.string().min(1),
+  payMonth: yearMonthSchema,
+  status: z.enum(['planned', 'eligible', 'approved', 'paid', 'forfeited']),
+});
+
 export const payrollRunSchema = z.object({
   ...baseRecordFields,
   month: yearMonthSchema,
@@ -68,6 +84,7 @@ export const payrollRunSchema = z.object({
   approvedOn: isoDateSchema.nullable(),
   reversedByRunId: z.string().nullable().optional(),
   reversalReason: z.string().nullable().optional(),
+  retentionApplied: z.boolean().optional(),
 });
 
 export const deductionItemSchema = z.object({
@@ -93,6 +110,7 @@ export const payslipSchema = z.object({
   unpaidAmount: signedPaiseSchema,
   advanceRecovery: signedPaiseSchema,
   otherDeduction: deductionItemSchema.nullable(),
+  retentionHoldback: signedPaiseSchema.optional(),
   net: signedPaiseSchema,
   dueDate: isoDateSchema,
   paidDate: isoDateSchema.nullable(),
@@ -260,6 +278,26 @@ export const employeeDirectorySchema = z.object({
   roles: z.record(z.string(), z.string().regex(/^[A-Z]{3}$/, 'Must be 3 uppercase letters')),
 });
 
+export const section5AllowanceSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  amount: paiseSchema,
+  stageWindow: z.string(),
+  notes: z.string(),
+});
+
+export const studioPlanExtrasSchema = z.object({
+  annualIncrementPercent: z.number().min(0).max(50),
+  defaultRetentionPercent: z.number().min(0).max(50),
+  retentionLockMonths: z.number().int().min(1).max(60),
+  healthInsuranceAnnualPerPerson: paiseSchema,
+  officeRentDeposit: paiseSchema,
+  recoverableGstCredit: paiseSchema,
+  generatorCapex: paiseSchema,
+  year4HardwareRefresh: paiseSchema,
+  section5Allowances: z.array(section5AllowanceSchema),
+});
+
 export const studioSettingsSchema = z.object({
   id: z.literal('default'),
   studioName: z.string().min(1),
@@ -275,4 +313,5 @@ export const studioSettingsSchema = z.object({
   sharedHardwareContingencyPercent: z.number().min(0).max(100),
   lastEmployeeSequence: z.number().int().nonnegative().default(0),
   employeeDirectory: employeeDirectorySchema.default(createDefaultEmployeeDirectory),
+  planExtras: studioPlanExtrasSchema.default(createDefaultPlanExtras),
 });
