@@ -10,6 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useTheme } from '../components/ThemeContext';
+import { FiveYearBudgetModelScreen } from './FiveYearBudgetModelScreen';
 import { studioDb } from '../db/studioDb';
 import type { StudioBackupPayload } from '../types/models';
 import {
@@ -42,6 +43,7 @@ const DEFAULT_CONTROLS: SimulatorControls = {
 
 export function SimulatorScreen({ selectedMonth }: SimulatorScreenProps) {
   const t = useTheme();
+  const [mode, setMode] = useState<'five_year_model' | 'live_stress'>('five_year_model');
   const [snapshot, setSnapshot] = useState<StudioBackupPayload | null>(null);
   const [controls, setControls] = useState<SimulatorControls>(DEFAULT_CONTROLS);
   const [savedScenarios, setSavedScenarios] = useState<SimulatorControls[]>([]);
@@ -96,7 +98,34 @@ export function SimulatorScreen({ selectedMonth }: SimulatorScreenProps) {
 
   return (
     <div className="space-y-5">
-      <div className={`p-3.5 border rounded ${t.surfaceMuted} flex flex-wrap items-center justify-between gap-2 text-xs`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setMode('five_year_model')}
+            className={`px-3 py-1.5 text-xs rounded cursor-pointer ${
+              mode === 'five_year_model' ? t.tabActive : t.tabInactive
+            }`}
+          >
+            5-Year Cash-Flow &amp; XLSX Model (Locked Spec)
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('live_stress')}
+            className={`px-3 py-1.5 text-xs rounded cursor-pointer ${
+              mode === 'live_stress' ? t.tabActive : t.tabInactive
+            }`}
+          >
+            12-Month Workspace Stress Simulator
+          </button>
+        </div>
+      </div>
+
+      {mode === 'five_year_model' ? (
+        <FiveYearBudgetModelScreen />
+      ) : (
+        <>
+          <div className={`p-3.5 border rounded ${t.surfaceMuted} flex flex-wrap items-center justify-between gap-2 text-xs`}>
         <div>
           <span className="font-semibold">Sandbox Mode:</span> This simulator runs strictly on an
           in-memory copy of your real studio data and never modifies IndexedDB.
@@ -342,6 +371,8 @@ export function SimulatorScreen({ selectedMonth }: SimulatorScreenProps) {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }
