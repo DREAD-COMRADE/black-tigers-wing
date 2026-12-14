@@ -1,6 +1,10 @@
 # Dread Comrade Studios — Studio Control System
 
-Local-first studio finance, payroll, hardware, defects, and planning application for Dread Comrade Studios.
+Local-first studio finance, payroll, hardware cart, retention, and 5-year budget control system.
+
+- **Web App (Click to Launch):** https://dread-comrade.github.io/studio-control-system/
+- **Android App (Direct APK Download):** https://github.com/DREAD-COMRADE/studio-control-system/releases/download/android-latest/dread-comrade-studio-control.apk
+- **Android / iOS Instant Install (PWA):** Open the Web App link in Chrome on Android and tap **Install app / Add to Home Screen** (runs standalone & offline with local IndexedDB storage).
 
 ## Run Locally
 

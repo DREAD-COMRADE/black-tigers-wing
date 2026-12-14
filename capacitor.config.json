@@ -1,0 +1,11 @@
+{
+  "appId": "com.dreadcomrade.studiocontrol",
+  "appName": "DCS Studio Control",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#09090b"
+  }
+}
