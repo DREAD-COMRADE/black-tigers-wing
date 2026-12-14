@@ -47,7 +47,7 @@ import {
   isPayrollLocked,
   resolveEffectiveGrossForMonth,
 } from '../calculations/payroll';
-import { createSeedData } from './seedData';
+import { createBaselineHardwareCartItems, createSeedData } from './seedData';
 import { MAIN_DB, PUSH_TABLES, activeDbName, listDrafts, saveDrafts, type Draft } from './workspaces';
 import {
   ID_PATTERN,
@@ -139,31 +139,34 @@ export class StudioDatabase {
     const existingSettings = await this.db.settings.get('default');
     if (!existingSettings) {
       await this.seedBaseline();
-    } else if (!existingSettings.planExtras) {
-      const normalized = studioSettingsSchema.parse({
-        ...existingSettings,
-        lastEmployeeSequence: existingSettings.lastEmployeeSequence ?? 0,
-        employeeDirectory:
-          existingSettings.employeeDirectory ?? createDefaultEmployeeDirectory(),
-        planExtras: createDefaultPlanExtras(),
-      });
-      await this.db.settings.put(normalized);
-      if ((await this.db.incentives.count()) === 0) {
+      this.initialized = true;
+    } else {
+      this.initialized = true;
+      let didUpgradeSettings = false;
+      if (!existingSettings.planExtras || existingSettings.planExtras.hardwareCartAllocatedBudget === undefined) {
+        await this.getSettings();
+        didUpgradeSettings = true;
+      }
+      if ((await this.db.incentives.count()) === 0 && didUpgradeSettings) {
         const seed = createSeedData();
         if (seed.incentives.length > 0) {
           await this.db.incentives.bulkPut(seed.incentives);
         }
       }
-    } else if (existingSettings.planExtras.hardwareCartAllocatedBudget === undefined) {
-      await this.getSettings();
-      if ((await this.db.hardwareCartItems.count()) === 0) {
-        const seed = createSeedData();
-        if (seed.hardwareCartItems.length > 0) {
-          await this.db.hardwareCartItems.bulkPut(seed.hardwareCartItems);
-        }
+      const existingCart = await this.db.hardwareCartItems.toArray();
+      const onlyOldStarter =
+        existingCart.length === 0 ||
+        (existingCart.length <= 3 &&
+          existingCart.every(
+            (c) =>
+              (c.id === 'cart_01' || c.id === 'cart_02' || c.id === 'cart_03') &&
+              c.status === 'draft' &&
+              !c.productLink,
+          ));
+      if (onlyOldStarter) {
+        await this.syncBaselineHardwareCart(true);
       }
     }
-    this.initialized = true;
   }
 
   async resetToBaseline(confirmReset: boolean): Promise<void> {
@@ -1071,6 +1074,36 @@ export class StudioDatabase {
       id,
       patch,
     );
+  }
+
+  /**
+   * Adds any missing brand-specific baseline parts into Procurement Cart without
+   * overwriting items the owner already edited, unless upgradeUneditedStarter is true.
+   */
+  async syncBaselineHardwareCart(upgradeUneditedStarter = false): Promise<number> {
+    const baseline = createBaselineHardwareCartItems();
+    const existing = await this.db.hardwareCartItems.toArray();
+    const byId = new Map(existing.map((c) => [c.id, c]));
+    const toPut: HardwareCartItem[] = [];
+
+    for (const item of baseline) {
+      const cur = byId.get(item.id);
+      if (!cur) {
+        toPut.push(item);
+      } else if (
+        upgradeUneditedStarter &&
+        cur.status === 'draft' &&
+        !cur.productLink &&
+        (cur.id === 'cart_01' || cur.id === 'cart_02' || cur.id === 'cart_03')
+      ) {
+        toPut.push(item);
+      }
+    }
+
+    if (toPut.length > 0) {
+      await this.db.hardwareCartItems.bulkPut(toPut);
+    }
+    return toPut.length;
   }
 
   async transitionHardwareCartStatus(

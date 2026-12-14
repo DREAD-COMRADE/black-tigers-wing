@@ -19,7 +19,19 @@ describe('Relational blueprint: Hardware Cart, Merit Pool Guardrail & Budget Buc
     const db = new StudioDatabase(MAIN_DB);
     const settings = await db.getSettings();
     const initialCart = await db.listHardwareCartItems();
-    expect(initialCart.length).toBeGreaterThanOrEqual(3);
+    expect(initialCart).toHaveLength(33);
+    expect(initialCart.some((i) => i.componentName.includes('Synology DiskStation DS923+'))).toBe(true);
+    expect(initialCart.some((i) => i.componentName.includes('ASUS Dual GeForce RTX 5060 Ti 16GB'))).toBe(true);
+
+    // Editing a price persists across syncBaselineHardwareCart
+    await db.updateHardwareCartItem('cart_01', {
+      productLink: 'https://mdcomputers.in/rtx-5060-ti',
+      unitPrice: inrToPaise(85000),
+    });
+    await db.syncBaselineHardwareCart(false);
+    const updatedCart01 = (await db.listHardwareCartItems()).find((i) => i.id === 'cart_01')!;
+    expect(updatedCart01.productLink).toBe('https://mdcomputers.in/rtx-5060-ti');
+    expect(updatedCart01.unitPrice).toBe(inrToPaise(85000));
 
     // Seeded items are draft, so Committed Ex-GST is 0 initially
     const initialSummary = calculateHardwareCartSummary({

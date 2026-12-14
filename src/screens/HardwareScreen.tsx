@@ -47,7 +47,7 @@ export function HardwareScreen({
   onRefresh,
 }: HardwareScreenProps) {
   const t = useTheme();
-  const [view, setView] = useState<HardwareView>('by_item');
+  const [view, setView] = useState<HardwareView>('cart');
   const [editing, setEditing] = useState<Asset | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [showAssetModal, setShowAssetModal] = useState(false);
@@ -453,11 +453,11 @@ export function HardwareScreen({
       <div className="flex flex-wrap gap-2">
         {(
           [
+            ['cart', `Procurement Cart (${hardwareCartItems.filter((c) => !c.archived).length})`],
             ['by_item', 'By Item'],
             ['by_person', 'By Person'],
             ['by_price', 'By Price'],
             ['quotes', 'Quote Comparison'],
-            ['cart', `Procurement Cart (${hardwareCartItems.filter((c) => !c.archived).length})`],
           ] as const
         ).map(([k, label]) => (
           <button

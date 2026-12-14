@@ -74,6 +74,9 @@ export function HardwareCartPanel({
   );
 
   const [statusFilter, setStatusFilter] = useState<'all' | HardwareCartStatus>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | HardwareCartCategory>('all');
+  const [searchText, setSearchText] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [selected, setSelected] = useState<HardwareCartItem | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
@@ -93,13 +96,22 @@ export function HardwareCartPanel({
   const [budgetYear, setBudgetYear] = useState('1');
   const [notes, setNotes] = useState('');
 
-  const filteredLines = useMemo(
-    () =>
-      summary.lines.filter(
-        (l) => statusFilter === 'all' || l.item.status === statusFilter,
-      ),
-    [summary.lines, statusFilter],
-  );
+  const filteredLines = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    return summary.lines.filter((l) => {
+      if (statusFilter !== 'all' && l.item.status !== statusFilter) return false;
+      if (categoryFilter !== 'all' && l.item.category !== categoryFilter) return false;
+      if (
+        q &&
+        !`${l.item.componentName} ${l.item.category} ${l.item.vendorName} ${l.item.notes}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [summary.lines, statusFilter, categoryFilter, searchText]);
 
   const isDirty = Boolean(
     selected &&
@@ -314,30 +326,61 @@ export function HardwareCartPanel({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          {(
-            [
-              ['all', 'All'],
-              ['draft', 'Draft'],
-              ['quote_locked', 'Quote Locked'],
-              ['ordered', 'Ordered'],
-              ['received', 'Received'],
-            ] as const
-          ).map(([val, label]) => (
-            <button
-              key={val}
-              type="button"
-              onClick={() => setStatusFilter(val)}
-              className={`px-2.5 py-1 text-xs rounded cursor-pointer ${
-                statusFilter === val ? t.tabActive : t.tabInactive
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="Search brand, model, spec..."
+            className={`px-2.5 py-1 text-xs rounded w-56 ${t.input}`}
+          />
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value as 'all' | HardwareCartCategory)}
+            className={`px-2 py-1 text-xs rounded ${t.input}`}
+          >
+            <option value="all">All Categories</option>
+            {CATEGORIES.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+          <div className="flex flex-wrap gap-1">
+            {(
+              [
+                ['all', 'All'],
+                ['draft', 'Draft'],
+                ['quote_locked', 'Locked'],
+                ['ordered', 'Ordered'],
+                ['received', 'Received'],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setStatusFilter(val)}
+                className={`px-2 py-1 text-xs rounded cursor-pointer ${
+                  statusFilter === val ? t.tabActive : t.tabInactive
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              await studioDb.syncBaselineHardwareCart(false);
+              onRefresh();
+            }}
+            className={`px-3 py-1.5 text-xs rounded ${t.btnSecondary} cursor-pointer`}
+          >
+            Sync Studio Parts
+          </button>
           <button
             type="button"
             onClick={handleExportCsv}
@@ -380,10 +423,25 @@ export function HardwareCartPanel({
                 className={`border-b ${t.border} last:border-b-0 cursor-pointer hover:opacity-85`}
               >
                 <td className="py-2.5 px-3">
-                  <p className="font-medium">{item.componentName}</p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-medium">{item.componentName}</p>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void navigator.clipboard?.writeText(item.componentName);
+                        setCopiedId(item.id);
+                        setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1500);
+                      }}
+                      className={`px-1.5 py-0.5 text-[10px] rounded shrink-0 ${t.btnSecondary} cursor-pointer`}
+                      title="Copy exact part name to search online"
+                    >
+                      {copiedId === item.id ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
                   <p className={`text-[11px] ${t.muted}`}>
                     {item.category.toUpperCase()} · {item.vendorName || 'Vendor TBD'}
-                    {item.productLink && (
+                    {item.productLink ? (
                       <>
                         {' · '}
                         <a
@@ -391,11 +449,13 @@ export function HardwareCartPanel({
                           target="_blank"
                           rel="noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="underline"
+                          className="underline font-medium"
                         >
-                          Link
+                          Open Link
                         </a>
                       </>
+                    ) : (
+                      ' · No link yet'
                     )}
                   </p>
                 </td>
@@ -452,6 +512,16 @@ export function HardwareCartPanel({
                       Mark Received
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openItem(item);
+                      setIsEditing(true);
+                    }}
+                    className={`px-2 py-1 rounded ${t.btnSecondary} cursor-pointer`}
+                  >
+                    Fill Price/Link
+                  </button>
                   <button
                     type="button"
                     onClick={() => openItem(item)}
