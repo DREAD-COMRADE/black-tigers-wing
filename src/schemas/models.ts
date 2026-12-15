@@ -336,6 +336,7 @@ export const studioPlanExtrasSchema = z.object({
   meritPoolPercent: z.number().min(0).max(100).optional(),
   performanceTiers: z.array(performanceTierConfigSchema).optional(),
   hardwareCartAllocatedBudget: paiseSchema.optional(),
+  specVersion: z.string().optional(),
 });
 
 export const studioSettingsSchema = z.object({

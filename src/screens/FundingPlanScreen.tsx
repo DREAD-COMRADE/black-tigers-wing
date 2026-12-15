@@ -30,7 +30,8 @@ import {
   inrToPaise,
   paiseToInr,
 } from '../utils/format';
-import { PDF_SETUP_SUMMARY, PDF_STAGE_ALLOCATIONS } from '../utils/studioPlan';
+import { CATEGORY_LOCKED_TOTALS } from '../budgetModel/data/manifest';
+import { PDF_STAGE_ALLOCATIONS } from '../utils/studioPlan';
 import { useBeforeUnloadWarning } from '../utils/useUnsavedChanges';
 
 interface FundingPlanScreenProps {
@@ -402,51 +403,28 @@ export function FundingPlanScreen({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div className={`border rounded p-3 ${t.surfaceMuted} space-y-1.5`}>
             <p className="font-semibold uppercase tracking-wider text-[11px]">
-              One-Time Studio Setup ({includeGenerator ? 'With Generator' : 'Without Generator'})
+              Day-1 Locked Manifest Capex ({includeGenerator ? 'With ₹5L Genset' : 'Without Genset'})
             </p>
-            <div className="flex justify-between">
-              <span className={t.muted}>8 Standard Workstations</span>
-              <span className="font-mono">{formatINR(PDF_SETUP_SUMMARY.standardSeatsTotal)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className={t.muted}>5 Upgraded 3D Workstations</span>
-              <span className="font-mono">{formatINR(PDF_SETUP_SUMMARY.upgraded3DSeatsTotal)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className={t.muted}>8% Seat Price Contingency</span>
-              <span className="font-mono">{formatINR(PDF_SETUP_SUMMARY.seatContingency8Pct)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className={t.muted}>Block A — Shared IT & Network</span>
-              <span className="font-mono">{formatINR(PDF_SETUP_SUMMARY.blockAItInfra)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className={t.muted}>Block B — Office Fit-Out & AC</span>
-              <span className="font-mono">
-                {formatINR(
-                  includeGenerator
-                    ? PDF_SETUP_SUMMARY.blockBFitoutWithGenerator
-                    : PDF_SETUP_SUMMARY.blockBFitoutWithoutGenerator,
-                )}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className={t.muted}>10% Contingency (Blocks A+B)</span>
-              <span className="font-mono">
-                {formatINR(
-                  includeGenerator
-                    ? PDF_SETUP_SUMMARY.sharedContingency10PctWithGen
-                    : PDF_SETUP_SUMMARY.sharedContingency10PctWithoutGen,
-                )}
-              </span>
-            </div>
+            {CATEGORY_LOCKED_TOTALS.map((cat) => {
+              const displayInc =
+                cat.categoryNo === 8 && !includeGenerator ? cat.incGst - 500000 : cat.incGst;
+              return (
+                <div key={cat.categoryNo} className="flex justify-between">
+                  <span className={t.muted}>
+                    {cat.categoryNo}. {cat.name}
+                  </span>
+                  <span className="font-mono">{formatINR(inrToPaise(displayInc))}</span>
+                </div>
+              );
+            })}
             <div className={`flex justify-between pt-1.5 border-t ${t.border} font-semibold`}>
-              <span>Total One-Time Setup</span>
+              <span>Total Day-1 Inc-GST Capex</span>
               <span className="font-mono">
                 {formatINR(
-                  includeGenerator
-                    ? PDF_SETUP_SUMMARY.totalSetupWithGenerator
-                    : PDF_SETUP_SUMMARY.totalSetupWithoutGenerator,
+                  inrToPaise(
+                    CATEGORY_LOCKED_TOTALS.reduce((s, c) => s + c.incGst, 0) -
+                      (includeGenerator ? 0 : 500000),
+                  ),
                 )}
               </span>
             </div>

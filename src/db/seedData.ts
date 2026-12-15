@@ -1,5 +1,9 @@
+import { CATEGORY_LOCKED_TOTALS, HARDWARE_MANIFEST_LOCKED } from '../budgetModel/data/manifest';
+import { PAYROLL_ROLES_LOCKED } from '../budgetModel/data/payroll';
+import { createDefaultBudgetAssumptions } from '../budgetModel/data/assumptions';
 import type {
   Asset,
+  HardwareCartCategory,
   HardwareCartItem,
   Incentive,
   Person,
@@ -42,23 +46,23 @@ export function createDefaultSettings(): StudioSettings {
     id: 'default',
     studioName: 'Dread Comrade Studios',
     payDay: 0, // 0 = last working day of month
-    passcodeHash: null, // Set by director on first launch or in Settings
+    passcodeHash: null,
     lastBackupAt: null,
     rates: DEFAULT_TAX_RATES,
     rateHistory: [DEFAULT_TAX_RATES],
     categories: [...DEFAULT_CATEGORIES],
     categoryBudgets: {
-      'Rent & Facility': inrToPaise(102000),
-      Utilities: inrToPaise(24000),
-      'Software & Licenses': inrToPaise(80962),
-      'Legal & Compliance': inrToPaise(12000),
-      'Repairs & Maintenance': inrToPaise(5000),
-      'Housekeeping & Pantry': inrToPaise(12000),
-      Contingency: inrToPaise(11902),
+      'Rent & Facility': inrToPaise(200000),
+      Utilities: inrToPaise(52000), // Grid ₹30k + Diesel ₹10k + Dual ISP ₹12k
+      'Software & Licenses': inrToPaise(46000), // DCC 6 seats ₹36k + Collab/Git ₹10k
+      'Legal & Compliance': inrToPaise(28000), // CA/Legal ₹20k + Insurance ₹8k
+      'Housekeeping & Pantry': inrToPaise(15000),
+      Other: inrToPaise(25000), // QA, store fees, playtests, marketing
+      Contingency: inrToPaise(36600), // 10% contingency
     },
-    hardwareSeatPlanBudget: inrToPaise(3837781),
-    hardwareSeatContingencyPercent: 8,
-    sharedHardwareContingencyPercent: 10,
+    hardwareSeatPlanBudget: inrToPaise(CATEGORY_LOCKED_TOTALS[0]!.incGst), // ₹36,34,975 Workstation PCs
+    hardwareSeatContingencyPercent: 0,
+    sharedHardwareContingencyPercent: 0,
     lastEmployeeSequence: 0,
     employeeDirectory: createDefaultEmployeeDirectory(),
     planExtras: createDefaultPlanExtras(),
@@ -72,24 +76,187 @@ interface TeamTemplate {
   role: string;
   department: string;
   grossInr: number;
+  isDirector: boolean;
   pcTier: 'Standard' | '3D';
+  hardwareTier: string;
 }
 
-const TEAM_TEMPLATES: TeamTemplate[] = [
-  { id: 'per_01', code: 'DCS-001', name: 'Game Director', role: 'Game Director', department: 'Direction', grossInr: 80000, pcTier: 'Standard' },
-  { id: 'per_02', code: 'DCS-002', name: 'Game Designer', role: 'Game Designer', department: 'Design', grossInr: 45000, pcTier: 'Standard' },
-  { id: 'per_03', code: 'DCS-003', name: 'Level Designer', role: 'Level Designer', department: 'Design', grossInr: 40000, pcTier: 'Standard' },
-  { id: 'per_04', code: 'DCS-004', name: 'Gameplay Programmer 1', role: 'Gameplay Programmer', department: 'Programming', grossInr: 50000, pcTier: 'Standard' },
-  { id: 'per_05', code: 'DCS-005', name: 'Gameplay Programmer 2', role: 'Gameplay Programmer', department: 'Programming', grossInr: 50000, pcTier: 'Standard' },
-  { id: 'per_06', code: 'DCS-006', name: 'Gameplay Programmer 3', role: 'Gameplay Programmer', department: 'Programming', grossInr: 50000, pcTier: 'Standard' },
-  { id: 'per_07', code: 'DCS-007', name: 'Environment Artist', role: 'Environment Artist', department: 'Art', grossInr: 45000, pcTier: '3D' },
-  { id: 'per_08', code: 'DCS-008', name: 'Character Artist', role: 'Character Artist', department: 'Art', grossInr: 45000, pcTier: '3D' },
-  { id: 'per_09', code: 'DCS-009', name: 'Hard Surface Artist', role: 'Hard Surface Artist', department: 'Art', grossInr: 45000, pcTier: '3D' },
-  { id: 'per_10', code: 'DCS-010', name: 'Rigging Artist', role: 'Rigging Artist', department: 'Art', grossInr: 45000, pcTier: '3D' },
-  { id: 'per_11', code: 'DCS-011', name: 'Technical Artist', role: 'Technical Artist', department: 'Art', grossInr: 55000, pcTier: '3D' },
-  { id: 'per_12', code: 'DCS-012', name: 'UI/UX Designer', role: 'UI/UX Designer', department: 'Design', grossInr: 35000, pcTier: 'Standard' },
-  { id: 'per_13', code: 'DCS-013', name: 'Sound Designer', role: 'Sound Designer', department: 'Audio', grossInr: 35000, pcTier: 'Standard' },
-];
+const ROLE_DEPT_MAP: Record<string, string> = {
+  'Game Director (founder)': 'Direction',
+  'Lead Gameplay Programmer': 'Programming',
+  'Technical Artist': 'Art',
+  'Character Artist': 'Art',
+  'Mid Gameplay Programmer': 'Programming',
+  'Junior Gameplay Programmer': 'Programming',
+  'Game Designer': 'Design',
+  'Environment Artist': 'Art',
+  'Hard Surface Artist': 'Art',
+  'Rigging Artist': 'Art',
+  'Level Designer': 'Design',
+  'UI/UX Designer': 'Design',
+  'Sound Designer': 'Audio',
+};
+
+const ROLE_CLEAN_NAME_MAP: Record<string, { role: string; name: string }> = {
+  'Game Director (founder)': { role: 'Game Director', name: 'Game Director (Founder)' },
+  'Lead Gameplay Programmer': { role: 'Lead Gameplay Programmer', name: 'Lead Gameplay Programmer' },
+  'Technical Artist': { role: 'Technical Artist', name: 'Technical Artist' },
+  'Character Artist': { role: 'Character Artist', name: 'Character Artist' },
+  'Mid Gameplay Programmer': { role: 'Gameplay Programmer', name: 'Mid Gameplay Programmer' },
+  'Junior Gameplay Programmer': { role: 'Gameplay Programmer', name: 'Junior Gameplay Programmer' },
+  'Game Designer': { role: 'Game Designer', name: 'Game Designer' },
+  'Environment Artist': { role: 'Environment Artist', name: 'Environment Artist' },
+  'Hard Surface Artist': { role: 'Hard Surface Artist', name: 'Hard Surface Artist' },
+  'Rigging Artist': { role: 'Rigging Artist', name: 'Rigging Artist' },
+  'Level Designer': { role: 'Level Designer', name: 'Level Designer' },
+  'UI/UX Designer': { role: 'UI/UX Designer', name: 'UI/UX Designer' },
+  'Sound Designer': { role: 'Sound Designer', name: 'Sound Designer' },
+};
+
+const TEAM_TEMPLATES: TeamTemplate[] = PAYROLL_ROLES_LOCKED.map((r, idx) => {
+  const num = String(idx + 1).padStart(2, '0');
+  const num3 = String(idx + 1).padStart(3, '0');
+  const clean = ROLE_CLEAN_NAME_MAP[r.role] ?? { role: r.role, name: r.role };
+  return {
+    id: `per_${num}`,
+    code: `DCS-${num3}`,
+    name: clean.name,
+    role: clean.role,
+    department: ROLE_DEPT_MAP[r.role] ?? 'Production',
+    grossInr: r.monthlyGrossInr,
+    isDirector: r.isDirector,
+    pcTier: r.hardwareTier.startsWith('1') ? '3D' : 'Standard',
+    hardwareTier: r.hardwareTier,
+  };
+});
+
+function inferTierSpecs(hardwareTier: string): {
+  model: string;
+  towerPriceIncGstInr: number;
+  specs: Asset['specs'];
+  screenDesc: string;
+  monitorPriceIncGstInr: number;
+} {
+  if (hardwareTier.startsWith('1')) {
+    return {
+      model: 'Tier 1 Heavy 3D & Level Workstation',
+      towerPriceIncGstInr: 102599 + 27200 + 133000 + 43000 + 15000 + 3000 + 9500 + 4000,
+      specs: {
+        cpu: 'AMD Ryzen 7 9700X',
+        gpu: 'ASUS Dual RTX 5060 Ti 16GB OC',
+        ram: '64GB (2x32GB) DDR5-6000 EXPO',
+        storage: 'WD_BLACK SN850X 2TB NVMe',
+        board: 'MSI B650M Gaming Plus WiFi',
+        psu: 'DeepCool PN850M 850W Gold',
+        case: 'MSI MAG Forge 120A',
+        cooler: 'ARCTIC Freezer 36 Black',
+        screen: 'LG 27" 4K + 24" FHD 100Hz',
+      },
+      screenDesc: '27" 4K IPS + 24" FHD 100Hz',
+      monitorPriceIncGstInr: 22000 + 11000,
+    };
+  }
+  if (hardwareTier.startsWith('2')) {
+    return {
+      model: 'Tier 2 Gameplay Programming Workstation',
+      towerPriceIncGstInr: 59375 + 38000 + 133000 + 43000 + 15000 + 3000 + 9500 + 4000,
+      specs: {
+        cpu: 'AMD Ryzen 9 9900X',
+        gpu: 'Gigabyte RTX 5060 Windforce OC 8GB',
+        ram: '64GB (2x32GB) DDR5-6000 EXPO',
+        storage: 'WD_BLACK SN850X 2TB NVMe',
+        board: 'MSI B650M Gaming Plus WiFi',
+        psu: 'DeepCool PN850M 850W Gold',
+        case: 'MSI MAG Forge 120A',
+        cooler: 'ARCTIC Freezer 36 Black',
+        screen: '2x 24" FHD 100Hz IPS',
+      },
+      screenDesc: '2x LG/Dell 24" FHD 100Hz IPS',
+      monitorPriceIncGstInr: 22000,
+    };
+  }
+  if (hardwareTier.startsWith('3A')) {
+    return {
+      model: 'Tier 3A Direction & Design Workstation',
+      towerPriceIncGstInr: 59375 + 19700 + 62000 + 19000 + 15000 + 3000 + 8000 + 4000,
+      specs: {
+        cpu: 'AMD Ryzen 5 9600X',
+        gpu: 'Gigabyte RTX 5060 Windforce OC 8GB',
+        ram: '32GB (2x16GB) DDR5-6000 CL30',
+        storage: 'WD Blue SN580 2TB NVMe',
+        board: 'MSI B650M Gaming Plus WiFi',
+        psu: 'MSI MAG A750GL 750W Gold',
+        case: 'MSI MAG Forge 120A',
+        cooler: 'ARCTIC Freezer 36 Black',
+        screen: '2x 24" FHD 100Hz IPS',
+      },
+      screenDesc: '2x LG/Dell 24" FHD 100Hz IPS',
+      monitorPriceIncGstInr: 22000,
+    };
+  }
+  return {
+    model: 'Tier 3B UI/UX & Audio Workstation',
+    towerPriceIncGstInr: 27500 + 19700 + 62000 + 19000 + 15000 + 3000 + 8000 + 4000,
+    specs: {
+      cpu: 'AMD Ryzen 5 9600X',
+      gpu: 'Zotac / ASUS Dual RTX 3050 6GB',
+      ram: '32GB (2x16GB) DDR5-6000 CL30',
+      storage: 'WD Blue SN580 2TB NVMe',
+      board: 'MSI B650M Gaming Plus WiFi',
+      psu: 'MSI MAG A750GL 750W Gold',
+      case: 'MSI MAG Forge 120A',
+      cooler: 'ARCTIC Freezer 36 Black',
+      screen: '2x 24" FHD 100Hz IPS',
+    },
+    screenDesc: '2x LG/Dell 24" FHD 100Hz IPS',
+    monitorPriceIncGstInr: 22000,
+  };
+}
+
+function mapManifestCategoryToCart(lineNo: number, categoryNo: number): HardwareCartCategory {
+  if (categoryNo === 1) {
+    if (lineNo <= 3) return 'gpu';
+    if (lineNo <= 6 || lineNo === 12) return 'cpu';
+    if (lineNo <= 8) return 'ram';
+    if (lineNo <= 10) return 'storage';
+    return 'workstation';
+  }
+  if (categoryNo === 2) {
+    if (lineNo === 16 || lineNo === 17) return 'monitor';
+    if (lineNo === 20 || lineNo === 21) return 'ups';
+    return 'peripheral';
+  }
+  if (categoryNo === 3 || categoryNo === 5 || categoryNo === 6) return 'peripheral';
+  if (categoryNo === 4) {
+    if (lineNo === 32 || lineNo === 33) return 'nas';
+    if (lineNo >= 34 && lineNo <= 36) return 'storage';
+    if (lineNo === 40) return 'ups';
+    return 'network';
+  }
+  if (categoryNo === 8) return 'facility';
+  return 'other';
+}
+
+export function createBaselineHardwareCartItems(): HardwareCartItem[] {
+  return HARDWARE_MANIFEST_LOCKED.map((line) => ({
+    id: `cart_${String(line.lineNo).padStart(2, '0')}`,
+    created: SEED_TIMESTAMP,
+    updated: SEED_TIMESTAMP,
+    notes: `[LOCKED Cat ${line.categoryNo}: ${line.categoryName}] Inc-GST ₹${line.incGstTotalLockedInr.toLocaleString('en-IN')}${line.issueFlag ? ` · ${line.issueFlag}` : ''}`,
+    attachments: [],
+    componentName: line.item,
+    category: mapManifestCategoryToCart(line.lineNo, line.categoryNo),
+    vendorName: '',
+    productLink: '',
+    unitPrice: inrToPaise(line.exGstUnitInr),
+    gstPercent: line.defaultGstRatePct,
+    quantity: line.qty,
+    quoteValidUntil: '2027-01-15',
+    status: 'draft',
+    budgetYear: 1,
+    linkedExpenseId: null,
+  }));
+}
 
 export function createSeedData(): {
   settings: StudioSettings;
@@ -102,7 +269,6 @@ export function createSeedData(): {
   incentives: Incentive[];
 } {
   const settings = createDefaultSettings();
-
   const assets: Asset[] = [];
   const people: Person[] = [];
 
@@ -115,12 +281,13 @@ export function createSeedData(): {
     const tagPrefix = is3D ? 'PC-3D' : 'PC-STD';
     const numStr = String(tierIndex).padStart(2, '0');
     const pcAssetId = `ast_${tagPrefix.toLowerCase()}_${numStr}`;
+    const tierInfo = inferTierSpecs(t.hardwareTier);
 
     people.push({
       id: t.id,
       created: SEED_TIMESTAMP,
       updated: SEED_TIMESTAMP,
-      notes: 'Baseline studio seat (editable)',
+      notes: `${t.hardwareTier} · Section 5 Locked Role`,
       attachments: [],
       employeeCode: t.code,
       name: t.name,
@@ -134,52 +301,23 @@ export function createSeedData(): {
       tdsMonthly: 0,
       bankRefLast4: '',
       pcAsset: pcAssetId,
-      retentionPercent: 5,
-      healthInsuranceAnnual: inrToPaise(12000),
+      retentionPercent: t.isDirector ? 0 : 5, // Director excluded per Section 5
+      healthInsuranceAnnual: inrToPaise(15000), // ₹15,000/head/yr per Section 5
     });
-
-    // Workstation tower cost (CPU + GPU + RAM + SSD + Board + PSU/Case/Cooler)
-    const towerPriceInr = is3D
-      ? 27200 + 102599 + 99999 + 43000 + 13000 + 17000
-      : 19700 + 59375 + 50950 + 16040 + 10450 + 15000;
 
     assets.push({
       id: pcAssetId,
       created: SEED_TIMESTAMP,
       updated: SEED_TIMESTAMP,
-      notes: is3D
-        ? '3D workstation build (Board & PSU/case/cooler include est pricing)'
-        : 'Standard workstation build (PSU/case/cooler est pricing)',
+      notes: `${tierInfo.model} (Inc-GST manifest quote)`,
       attachments: [],
       tag: `${tagPrefix}-${numStr}`,
       type: 'workstation',
       make: 'Custom Build',
-      model: is3D ? '3D Workstation' : 'Standard Workstation',
-      specs: is3D
-        ? {
-            cpu: 'Ryzen 7 9700X',
-            gpu: 'ASUS Dual RTX 5060 Ti 16GB OC',
-            ram: '64GB DDR5-6000',
-            storage: 'WD Black SN850X 2TB',
-            board: 'MSI B650M Gaming Plus WiFi',
-            psu: 'PN850M',
-            case: 'Forge 120A',
-            cooler: 'Freezer 36',
-            screen: '27in 4K + 24in',
-          }
-        : {
-            cpu: 'Ryzen 5 9600X',
-            gpu: 'Gigabyte RTX 5060 Windforce OC 8GB',
-            ram: '32GB DDR5-6000',
-            storage: 'Kingston NV3 1TB',
-            board: 'Gigabyte B650M Gaming WiFi',
-            psu: 'A750GL',
-            case: 'Forge 120A',
-            cooler: 'Freezer 36',
-            screen: '2 x 24in FHD',
-          },
+      model: tierInfo.model,
+      specs: tierInfo.specs,
       quantity: 1,
-      unitPrice: inrToPaise(towerPriceInr),
+      unitPrice: inrToPaise(tierInfo.towerPriceIncGstInr),
       serialNo: '',
       vendor: '',
       invoiceNo: '',
@@ -188,23 +326,22 @@ export function createSeedData(): {
       assignedTo: t.id,
       status: 'planned',
       seatTier: t.pcTier,
-      priceEstimateStatus: 'est',
+      priceEstimateStatus: 'verified',
     });
 
-    // Monitors
     assets.push({
       id: `ast_mon_${t.code.toLowerCase()}`,
       created: SEED_TIMESTAMP,
       updated: SEED_TIMESTAMP,
-      notes: 'Planned display setup',
+      notes: 'Section 4 Category 2 dual-monitor desk pair',
       attachments: [],
       tag: `MON-${t.code.slice(-3)}`,
       type: 'monitor',
-      make: 'Planned',
-      model: is3D ? '27in 4K + 24in' : '2 x 24in FHD',
-      specs: { cpu: '', gpu: '', ram: '', storage: '', board: '', psu: '', case: '', cooler: '', screen: is3D ? '27in 4K + 24in' : '2 x 24in FHD' },
+      make: 'LG / Dell',
+      model: tierInfo.screenDesc,
+      specs: { cpu: '', gpu: '', ram: '', storage: '', board: '', psu: '', case: '', cooler: '', screen: tierInfo.screenDesc },
       quantity: 1,
-      unitPrice: inrToPaise(is3D ? 32000 : 23000),
+      unitPrice: inrToPaise(tierInfo.monitorPriceIncGstInr),
       serialNo: '',
       vendor: '',
       invoiceNo: '',
@@ -213,23 +350,22 @@ export function createSeedData(): {
       assignedTo: t.id,
       status: 'planned',
       seatTier: t.pcTier,
-      priceEstimateStatus: 'plan',
+      priceEstimateStatus: 'verified',
     });
 
-    // UPS
     assets.push({
       id: `ast_ups_${t.code.toLowerCase()}`,
       created: SEED_TIMESTAMP,
       updated: SEED_TIMESTAMP,
-      notes: 'Planned desk UPS',
+      notes: 'Dual-monitor VESA arm + Surge strip + 2x DP 1.4 cables',
       attachments: [],
-      tag: `UPS-${t.code.slice(-3)}`,
-      type: 'ups',
-      make: 'Planned',
-      model: is3D ? '1.5 kVA UPS' : '1 kVA UPS',
-      specs: { cpu: '', gpu: '', ram: '', storage: '', board: '', psu: is3D ? '1.5 kVA' : '1 kVA', case: '', cooler: '', screen: '' },
+      tag: `MNT-${t.code.slice(-3)}`,
+      type: 'mount',
+      make: 'Studio Desk Rig',
+      model: 'Dual VESA Arm + Surge Strip + DP 1.4',
+      specs: { cpu: '', gpu: '', ram: '', storage: '', board: '', psu: '1300 (6-Socket Surge)', case: '', cooler: '', screen: '' },
       quantity: 1,
-      unitPrice: inrToPaise(is3D ? 14500 : 8000),
+      unitPrice: inrToPaise(3000 + 1300 + 1200),
       serialNo: '',
       vendor: '',
       invoiceNo: '',
@@ -241,20 +377,19 @@ export function createSeedData(): {
       priceEstimateStatus: 'plan',
     });
 
-    // Keyboard & Mouse
     assets.push({
       id: `ast_per_${t.code.toLowerCase()}`,
       created: SEED_TIMESTAMP,
       updated: SEED_TIMESTAMP,
-      notes: 'Planned input peripherals',
+      notes: 'Logitech G402 + Mech KB + Desk Mat + USB 3.0 Hub + Headset',
       attachments: [],
       tag: `PER-${t.code.slice(-3)}`,
       type: 'peripheral',
-      make: 'Planned',
-      model: 'Keyboard & Mouse Set',
+      make: 'Logitech / Redragon / TP-Link',
+      model: 'G402 + Mechanical KB + UH720 Hub',
       specs: { cpu: '', gpu: '', ram: '', storage: '', board: '', psu: '', case: '', cooler: '', screen: '' },
       quantity: 1,
-      unitPrice: inrToPaise(2500),
+      unitPrice: inrToPaise(2200 + 2500 + 700 + 2500 + (t.isDirector ? 0 : 4500)),
       serialNo: '',
       vendor: '',
       invoiceNo: '',
@@ -267,29 +402,22 @@ export function createSeedData(): {
     });
   }
 
-  // Shared Studio Assets (Section 8)
-  const sharedItems: Array<{
-    id: string;
-    tag: string;
-    type: string;
-    model: string;
-    qty: number;
-    totalInr: number;
-  }> = [
-    { id: 'ast_sh_01', tag: 'SHD-NAS-01', type: 'storage', model: 'Synology DS923+', qty: 1, totalInr: 71500 },
-    { id: 'ast_sh_02', tag: 'SHD-HDD-01', type: 'storage', model: 'IronWolf 8TB', qty: 4, totalInr: 168000 },
-    { id: 'ast_sh_03', tag: 'SHD-BKP-01', type: 'storage', model: 'Backup Drive', qty: 2, totalInr: 40000 },
-    { id: 'ast_sh_04', tag: 'SHD-NET-01', type: 'network', model: 'Studio Network Gear', qty: 1, totalInr: 75000 },
-    { id: 'ast_sh_05', tag: 'SHD-CBL-01', type: 'network', model: 'Structured Cabling', qty: 1, totalInr: 40000 },
-    { id: 'ast_sh_06', tag: 'SHD-RCK-01', type: 'ups', model: 'Server Rack & UPS', qty: 1, totalInr: 42000 },
-    { id: 'ast_sh_07', tag: 'SHD-OS-01', type: 'software', model: 'Windows 11 Pro License', qty: 13, totalInr: 214695 },
-    { id: 'ast_sh_08', tag: 'SHD-AUD-01', type: 'audio', model: 'Sound Gear', qty: 1, totalInr: 75000 },
-    { id: 'ast_sh_09', tag: 'SHD-FRN-01', type: 'furniture', model: 'Desk and Chair', qty: 13, totalInr: 325000 },
-    { id: 'ast_sh_10', tag: 'SHD-FRN-02', type: 'furniture', model: 'Meeting and Pantry Fitout', qty: 1, totalInr: 60000 },
-    { id: 'ast_sh_11', tag: 'SHD-FAC-01', type: 'facility', model: 'Air Conditioner', qty: 3, totalInr: 174000 },
-    { id: 'ast_sh_12', tag: 'SHD-FAC-02', type: 'facility', model: 'Electrical and Partitions', qty: 1, totalInr: 400000 },
-    { id: 'ast_sh_13', tag: 'SHD-FAC-03', type: 'facility', model: 'Generator', qty: 1, totalInr: 500000 },
-    { id: 'ast_sh_14', tag: 'SHD-REG-01', type: 'compliance', model: 'Studio Registration', qty: 1, totalInr: 50000 },
+  // Shared Studio Assets mapped to Categories 2–8 (Section 4 Manifest)
+  const sharedItems: Array<{ id: string; tag: string; type: string; model: string; qty: number; totalInr: number }> = [
+    { id: 'ast_sh_01', tag: 'SHD-NAS-01', type: 'storage', model: 'Synology DS923+ 4-Bay NAS + 10GbE + 2x1TB Cache', qty: 1, totalInr: 71500 + 18330 + 26000 },
+    { id: 'ast_sh_02', tag: 'SHD-HDD-01', type: 'storage', model: 'Seagate IronWolf 8TB (ST8000VN004, RAID 5 24TB)', qty: 4, totalInr: 167999 },
+    { id: 'ast_sh_03', tag: 'SHD-BKP-01', type: 'storage', model: '8TB USB Offline Backup HDD + Spares & iFixit Kit', qty: 1, totalInr: 40000 + 20000 },
+    { id: 'ast_sh_04', tag: 'SHD-NET-01', type: 'network', model: 'TRENDnet 16p 2.5GbE Switch + Omada ER605/EAP650 + Dual ISP Setup', qty: 1, totalInr: 49505 + 24999 + 15000 },
+    { id: 'ast_sh_05', tag: 'SHD-CBL-01', type: 'network', model: 'Cat6 305m Box, 24-Port Patch Panel, Cords & Trays', qty: 1, totalInr: 50000 },
+    { id: 'ast_sh_06', tag: 'SHD-RCK-01', type: 'ups', model: 'APC Easy UPS SRV 6kVA + Valrack 9U + Smart-UPS 2kVA', qty: 1, totalInr: 100000 + 42000 },
+    { id: 'ast_sh_07', tag: 'SHD-OS-01', type: 'software', model: 'Windows 11 Pro Retail/CSP License (13x)', qty: 13, totalInr: 172897 },
+    { id: 'ast_sh_08', tag: 'SHD-AUD-01', type: 'audio', model: 'Scarlett 2i2 4th Gen + Kali LP-6 + DT 770 Pro + NT1 + Acoustics', qty: 1, totalInr: 75000 + 49000 },
+    { id: 'ast_sh_09', tag: 'SHD-FRN-01', type: 'furniture', model: 'Green Soul Zodiac Pro Chair + 150x75cm Desk (13x)', qty: 13, totalInr: 324993 },
+    { id: 'ast_sh_10', tag: 'SHD-FRN-02', type: 'furniture', model: '6-Seat Conf Table + Pantry Fridge/Microwave + QA/Tablets/Colorimeter', qty: 1, totalInr: 65000 + 22000 + 97997 + 3502 + 12999 + 18000 },
+    { id: 'ast_sh_11', tag: 'SHD-FAC-01', type: 'facility', model: 'Daikin / LG 1.5 Ton 5-Star Inverter Split AC (3x)', qty: 3, totalInr: 174002 },
+    { id: 'ast_sh_12', tag: 'SHD-FAC-02', type: 'facility', model: 'Havells 3-Phase DB, Copper Earthing, Partitions, LED & CCTV/RO/Lock', qty: 1, totalInr: 400000 + 55000 },
+    { id: 'ast_sh_13', tag: 'SHD-FAC-03', type: 'facility', model: 'Kirloskar / Mahindra Powerol 15 kVA Silent Genset + AMF', qty: 1, totalInr: 500000 },
+    { id: 'ast_sh_14', tag: 'SHD-REG-01', type: 'compliance', model: 'Pvt Ltd Incorporation + GST + LUT + Udyam + Trade Licence', qty: 1, totalInr: 50000 },
   ];
 
   for (const s of sharedItems) {
@@ -297,15 +425,15 @@ export function createSeedData(): {
       id: s.id,
       created: SEED_TIMESTAMP,
       updated: SEED_TIMESTAMP,
-      notes: 'Shared studio baseline item (+10% contingency on shared budget)',
+      notes: 'Section 4 LOCKED Manifest Shared Asset (Inc-GST)',
       attachments: [],
       tag: s.tag,
       type: s.type,
-      make: 'Planned',
+      make: 'Manifest Locked',
       model: s.model,
       specs: { cpu: '', gpu: '', ram: '', storage: '', board: '', psu: '', case: '', cooler: '', screen: '' },
       quantity: s.qty,
-      unitPrice: inrToPaise(s.totalInr / s.qty),
+      unitPrice: inrToPaise(Math.round(s.totalInr / s.qty)),
       serialNo: '',
       vendor: '',
       invoiceNo: '',
@@ -314,90 +442,89 @@ export function createSeedData(): {
       assignedTo: null,
       status: 'planned',
       seatTier: 'Shared',
-      priceEstimateStatus: 'plan',
+      priceEstimateStatus: 'verified',
     });
   }
 
-  // Price quotes checked 14 Dec 2026 (Section 8)
-  const rawQuotes: Array<{ id: string; item: string; priceInr: number; note: string }> = [
-    { id: 'q_01', item: 'Ryzen 5 9600X', priceInr: 19700, note: 'Checked 14 Dec 2026' },
-    { id: 'q_02', item: 'Ryzen 7 9700X', priceInr: 27200, note: 'Checked 14 Dec 2026' },
-    { id: 'q_03', item: 'Gigabyte RTX 5060 Windforce OC 8GB', priceInr: 59375, note: 'Checked 14 Dec 2026' },
-    { id: 'q_04', item: 'ASUS Dual RTX 5060 Ti 16GB OC', priceInr: 102599, note: 'Checked 14 Dec 2026' },
-    { id: 'q_05', item: '32GB DDR5-6000', priceInr: 50950, note: 'Checked 14 Dec 2026' },
-    { id: 'q_06', item: '64GB DDR5-6000', priceInr: 99999, note: 'Checked 14 Dec 2026' },
-    { id: 'q_07', item: 'Kingston NV3 1TB', priceInr: 16040, note: 'Checked 14 Dec 2026' },
-    { id: 'q_08', item: 'WD Black SN850X 2TB', priceInr: 43000, note: 'Checked 14 Dec 2026' },
-    { id: 'q_09', item: 'Gigabyte B650M Gaming WiFi', priceInr: 10450, note: 'Checked 14 Dec 2026' },
-    { id: 'q_10', item: 'MSI B650M Gaming Plus WiFi', priceInr: 13000, note: 'Estimated (not verified)' },
-    { id: 'q_11', item: 'A750GL, Forge 120A, Freezer 36', priceInr: 15000, note: 'Estimated (not verified)' },
-    { id: 'q_12', item: 'PN850M, Forge 120A, Freezer 36', priceInr: 17000, note: 'Estimated (not verified)' },
-  ];
-
-  const priceQuotes: PriceQuote[] = rawQuotes.map((q) => ({
-    id: q.id,
+  // Verified Manifest Price Quotes (from Section 4 Dec 2026 Indian B2B/retail)
+  const priceQuotes: PriceQuote[] = HARDWARE_MANIFEST_LOCKED.slice(0, 15).map((line) => ({
+    id: `q_${String(line.lineNo).padStart(2, '0')}`,
     created: SEED_TIMESTAMP,
     updated: SEED_TIMESTAMP,
-    notes: q.note,
+    notes: `Manifest Line #${line.lineNo} · Ex-GST ₹${line.exGstUnitInr.toLocaleString('en-IN')}${line.issueFlag ? ` · ${line.issueFlag}` : ''}`,
     attachments: [],
-    item: q.item,
-    shop: q.note.startsWith('Estimated') ? 'Estimate' : 'Online Check',
-    price: inrToPaise(q.priceInr),
+    item: line.item,
+    shop: 'Dec 2026 Manifest Check',
+    price: inrToPaise(Math.round(line.incGstTotalLockedInr / line.qty)),
     link: '',
     dateChecked: SEED_DATE,
     inStock: true,
-    validUntil: null,
+    validUntil: '2027-01-15',
   }));
 
-  // Running costs (Section 9)
-  const rawRunningCosts: Array<{
-    id: string;
-    name: string;
-    category: string;
-    amountInr: number;
-    increasePct: number;
-    vendor: string;
-  }> = [
-    { id: 'rc_01', name: 'Studio Rent', category: 'Rent & Facility', amountInr: 90000, increasePct: 5, vendor: 'Landlord' },
-    { id: 'rc_02', name: 'Building Maintenance', category: 'Rent & Facility', amountInr: 12000, increasePct: 5, vendor: 'Facility' },
-    { id: 'rc_03', name: 'Electricity', category: 'Utilities', amountInr: 18000, increasePct: 3, vendor: 'TNEB' },
-    { id: 'rc_04', name: 'Internet', category: 'Utilities', amountInr: 6000, increasePct: 4, vendor: 'ISP' },
-    { id: 'rc_05', name: 'Housekeeping and Pantry', category: 'Housekeeping & Pantry', amountInr: 12000, increasePct: 4, vendor: 'Local Vendor' },
-    { id: 'rc_06', name: 'CA and Compliance', category: 'Legal & Compliance', amountInr: 12000, increasePct: 4, vendor: 'Chartered Accountant' },
-    { id: 'rc_07', name: 'Substance 3D (5 seats)', category: 'Software & Licenses', amountInr: 55850, increasePct: 0, vendor: 'Adobe' },
-    { id: 'rc_08', name: 'Photoshop (6 seats)', category: 'Software & Licenses', amountInr: 20112, increasePct: 0, vendor: 'Adobe' },
-    { id: 'rc_09', name: 'Hosting and Backup', category: 'Software & Licenses', amountInr: 5000, increasePct: 4, vendor: 'Cloud Provider' },
-    { id: 'rc_10', name: 'Repairs Reserve', category: 'Repairs & Maintenance', amountInr: 5000, increasePct: 4, vendor: 'Service Reserve' },
-    { id: 'rc_11', name: 'Studio Insurance', category: 'Legal & Compliance', amountInr: 2083, increasePct: 4, vendor: 'Insurer' },
-    { id: 'rc_12', name: 'Monthly Contingency', category: 'Contingency', amountInr: 11902, increasePct: 4, vendor: 'Reserve' },
-  ];
+  // Running costs (Section 7.2 PLACEHOLDERS -> ₹3,66,000 base + ₹36,600 contingency = ₹4,02,600/mo)
+  const budgetDefaults = createDefaultBudgetAssumptions();
+  const catMap: Record<string, string> = {
+    rc_rent: 'Rent & Facility',
+    rc_power: 'Utilities',
+    rc_diesel: 'Utilities',
+    rc_isp: 'Utilities',
+    rc_dcc: 'Software & Licenses',
+    rc_collab: 'Software & Licenses',
+    rc_ca: 'Legal & Compliance',
+    rc_ins: 'Legal & Compliance',
+    rc_ops: 'Housekeeping & Pantry',
+    rc_qa_mkt: 'Other',
+  };
 
-  const runningCosts: RunningCost[] = rawRunningCosts.map((rc) => ({
-    id: rc.id,
+  const runningCosts: RunningCost[] = budgetDefaults.runningCosts.map((rc) => {
+    const monthlyAmt = rc.perArtSeat ? rc.amountMonthlyInr * budgetDefaults.artSeatCount : rc.amountMonthlyInr;
+    return {
+      id: rc.id,
+      created: SEED_TIMESTAMP,
+      updated: SEED_TIMESTAMP,
+      notes: rc.note,
+      attachments: [],
+      name: rc.perArtSeat ? `${rc.label} (${budgetDefaults.artSeatCount} seats)` : rc.label,
+      category: catMap[rc.id] ?? 'Other',
+      amount: inrToPaise(monthlyAmt),
+      frequency: 'monthly',
+      dueDay: 5,
+      startDate: JOIN_DATE,
+      endDate: null,
+      vendor: 'PLACEHOLDER',
+      autoRenew: true,
+      annualIncreasePercent: 0,
+      priceHistory: [
+        { date: JOIN_DATE, amount: inrToPaise(monthlyAmt), reason: 'Section 7.2 Placeholder Baseline' },
+      ],
+    };
+  });
+
+  const contingencyAmt = Math.round(
+    (runningCosts.reduce((s, r) => s + r.amount, 0) * budgetDefaults.contingencyPct) / 100,
+  );
+  runningCosts.push({
+    id: 'rc_contingency',
     created: SEED_TIMESTAMP,
     updated: SEED_TIMESTAMP,
-    notes: `Year 1 monthly baseline; ${rc.increasePct}% yearly increase`,
+    notes: 'RULE OF THUMB: 10% contingency on top of all Section 7.2 monthly running costs',
     attachments: [],
-    name: rc.name,
-    category: rc.category,
-    amount: inrToPaise(rc.amountInr),
+    name: 'Contingency Reserve (10% of running costs)',
+    category: 'Contingency',
+    amount: contingencyAmt,
     frequency: 'monthly',
     dueDay: 5,
     startDate: JOIN_DATE,
     endDate: null,
-    vendor: rc.vendor,
+    vendor: 'Reserve',
     autoRenew: true,
-    annualIncreasePercent: rc.increasePct,
+    annualIncreasePercent: 0,
     priceHistory: [
-      {
-        date: JOIN_DATE,
-        amount: inrToPaise(rc.amountInr),
-        reason: 'Year 1 baseline',
-      },
+      { date: JOIN_DATE, amount: contingencyAmt, reason: 'Section 7.2 10% Contingency' },
     ],
-  }));
+  });
 
-  // Funding Stages (Investment Plan PDF — Stages 1–3)
   const stages: Stage[] = PDF_STAGE_ALLOCATIONS.map((alloc) => ({
     id: alloc.id,
     created: SEED_TIMESTAMP,
@@ -412,7 +539,6 @@ export function createSeedData(): {
     status: 'planned',
   }));
 
-  // Milestone Incentives (Stage 1 Vertical Slice, Stage 2 Alpha, Stage 3 Launch)
   const incentives: Incentive[] = [];
   for (const person of people) {
     const annualGross = person.monthlyGross * 12;
@@ -447,338 +573,4 @@ export function createSeedData(): {
     stages,
     incentives,
   };
-}
-
-export function createBaselineHardwareCartItems(): HardwareCartItem[] {
-  const specs: Array<{
-    id: string;
-    componentName: string;
-    category: HardwareCartItem['category'];
-    unitPriceInrExGst: number;
-    gstPercent: number;
-    quantity: number;
-    notes: string;
-  }> = [
-    // --- Workstations: 8 Standard + 5 Upgraded 3D ---
-    {
-      id: 'cart_01',
-      componentName: 'ASUS Dual GeForce RTX 5060 Ti 16GB GDDR7 OC',
-      category: 'gpu',
-      unitPriceInrExGst: 86948,
-      gstPercent: 18,
-      quantity: 5,
-      notes: '3D Artist Seats (5x) · Sec 8 quote ₹1,02,599 incl. 18% GST',
-    },
-    {
-      id: 'cart_02',
-      componentName: 'Gigabyte GeForce RTX 5060 Windforce OC 8GB GDDR7',
-      category: 'gpu',
-      unitPriceInrExGst: 50318,
-      gstPercent: 18,
-      quantity: 8,
-      notes: 'Standard Seats (8x) · Sec 8 quote ₹59,375 incl. 18% GST',
-    },
-    {
-      id: 'cart_03',
-      componentName: 'AMD Ryzen 7 9700X (8-Core/16-Thread AM5 Desktop Processor)',
-      category: 'cpu',
-      unitPriceInrExGst: 23051,
-      gstPercent: 18,
-      quantity: 5,
-      notes: '3D Artist Seats (5x) · Sec 8 quote ₹27,200 incl. 18% GST',
-    },
-    {
-      id: 'cart_04',
-      componentName: 'AMD Ryzen 5 9600X (6-Core/12-Thread AM5 Desktop Processor)',
-      category: 'cpu',
-      unitPriceInrExGst: 16695,
-      gstPercent: 18,
-      quantity: 8,
-      notes: 'Standard Seats (8x) · Sec 8 quote ₹19,700 incl. 18% GST',
-    },
-    {
-      id: 'cart_05',
-      componentName: 'G.Skill Flare X5 / Corsair Vengeance 64GB (2x32GB) DDR5-6000 CL30 EXPO',
-      category: 'ram',
-      unitPriceInrExGst: 84745,
-      gstPercent: 18,
-      quantity: 5,
-      notes: '3D Artist Seats (5x) · Sec 8 quote ₹99,999 incl. 18% GST',
-    },
-    {
-      id: 'cart_06',
-      componentName: 'G.Skill Flare X5 / Corsair Vengeance 32GB (2x16GB) DDR5-6000 CL30 EXPO',
-      category: 'ram',
-      unitPriceInrExGst: 43178,
-      gstPercent: 18,
-      quantity: 8,
-      notes: 'Standard Seats (8x) · Sec 8 quote ₹50,950 incl. 18% GST',
-    },
-    {
-      id: 'cart_07',
-      componentName: 'Western Digital WD_BLACK SN850X 2TB PCIe 4.0 NVMe M.2 2280 SSD',
-      category: 'storage',
-      unitPriceInrExGst: 36441,
-      gstPercent: 18,
-      quantity: 5,
-      notes: '3D Artist Seats (5x) · Sec 8 quote ₹43,000 incl. 18% GST',
-    },
-    {
-      id: 'cart_08',
-      componentName: 'Kingston NV3 1TB PCIe 4.0 NVMe M.2 2280 Internal SSD',
-      category: 'storage',
-      unitPriceInrExGst: 13593,
-      gstPercent: 18,
-      quantity: 8,
-      notes: 'Standard Seats (8x) · Sec 8 quote ₹16,040 incl. 18% GST',
-    },
-    {
-      id: 'cart_09',
-      componentName: 'MSI B650M Gaming Plus WiFi Micro-ATX AM5 Motherboard',
-      category: 'workstation',
-      unitPriceInrExGst: 11017,
-      gstPercent: 18,
-      quantity: 5,
-      notes: '3D Artist Seats (5x) · Sec 8 est. ₹13,000 incl. GST',
-    },
-    {
-      id: 'cart_10',
-      componentName: 'Gigabyte B650M Gaming WiFi Micro-ATX AM5 Motherboard',
-      category: 'workstation',
-      unitPriceInrExGst: 8856,
-      gstPercent: 18,
-      quantity: 8,
-      notes: 'Standard Seats (8x) · Sec 8 quote ₹10,450 incl. 18% GST',
-    },
-    {
-      id: 'cart_11',
-      componentName: 'DeepCool PN850M 850W 80+ Gold ATX 3.1 Fully Modular PSU',
-      category: 'workstation',
-      unitPriceInrExGst: 8051,
-      gstPercent: 18,
-      quantity: 5,
-      notes: '3D Artist Seats (5x) · Sec 8 PSU est. (~₹9,500 incl. GST)',
-    },
-    {
-      id: 'cart_12',
-      componentName: 'MSI MAG A750GL PCIE5 750W 80+ Gold Fully Modular PSU',
-      category: 'workstation',
-      unitPriceInrExGst: 6780,
-      gstPercent: 18,
-      quantity: 8,
-      notes: 'Standard Seats (8x) · Sec 8 PSU est. (~₹8,000 incl. GST)',
-    },
-    {
-      id: 'cart_13',
-      componentName: 'MSI MAG Forge 120A Airflow Mid-Tower ATX Gaming Case',
-      category: 'workstation',
-      unitPriceInrExGst: 3390,
-      gstPercent: 18,
-      quantity: 13,
-      notes: 'All 13 Seats · Sec 8 chassis est. (~₹4,000 incl. GST)',
-    },
-    {
-      id: 'cart_14',
-      componentName: 'ARCTIC Freezer 36 Black Dual-Fan Tower CPU Cooler',
-      category: 'cpu',
-      unitPriceInrExGst: 2542,
-      gstPercent: 18,
-      quantity: 13,
-      notes: 'All 13 Seats · Sec 8 cooler est. (~₹3,000 incl. GST)',
-    },
-
-    // --- Displays, Desk UPS & Peripherals ---
-    {
-      id: 'cart_15',
-      componentName: 'LG 27UP650-W / Dell S2725QS 27-inch 4K UHD IPS Monitor',
-      category: 'monitor',
-      unitPriceInrExGst: 18644,
-      gstPercent: 18,
-      quantity: 5,
-      notes: '3D Artist Primary 4K Display (5x) · ~₹22,000 incl. GST',
-    },
-    {
-      id: 'cart_16',
-      componentName: 'LG 24MR400-B / Dell S2425H 24-inch Full HD 100Hz IPS Monitor',
-      category: 'monitor',
-      unitPriceInrExGst: 9322,
-      gstPercent: 18,
-      quantity: 21,
-      notes: '16 Standard Dual Monitors (8x2) + 5 3D Secondary Displays · ~₹11,000 incl. GST',
-    },
-    {
-      id: 'cart_17',
-      componentName: 'APC Back-UPS BR1500G-IN / CyberPower UT1500E 1500VA (1.5 kVA)',
-      category: 'ups',
-      unitPriceInrExGst: 12288,
-      gstPercent: 18,
-      quantity: 5,
-      notes: '3D Artist Desk UPS (5x) · Sec 8 plan ₹14,500 incl. GST',
-    },
-    {
-      id: 'cart_18',
-      componentName: 'APC Back-UPS BX1100C-IN 1100VA / 660W (1 kVA)',
-      category: 'ups',
-      unitPriceInrExGst: 6780,
-      gstPercent: 18,
-      quantity: 8,
-      notes: 'Standard Seat Desk UPS (8x) · Sec 8 plan ₹8,000 incl. GST',
-    },
-    {
-      id: 'cart_19',
-      componentName: 'Logitech MK270r / MK345 Wireless Keyboard & Mouse Combo',
-      category: 'peripheral',
-      unitPriceInrExGst: 2119,
-      gstPercent: 18,
-      quantity: 13,
-      notes: 'All 13 Seats · Sec 8 plan ₹2,500 incl. GST',
-    },
-
-    // --- Shared Studio IT, Storage, Network, Audio & Office Assets (ast_sh_01..ast_sh_14) ---
-    {
-      id: 'cart_20',
-      componentName: 'Synology DiskStation DS923+ 4-Bay NAS Enclosure (Ryzen R1600)',
-      category: 'nas',
-      unitPriceInrExGst: 60593,
-      gstPercent: 18,
-      quantity: 1,
-      notes: 'SHD-NAS-01 · Central studio NAS server (Sec 8 ₹71,500 incl. GST)',
-    },
-    {
-      id: 'cart_21',
-      componentName: 'Seagate IronWolf 8TB NAS 3.5" SATA Internal HDD (ST8000VN004)',
-      category: 'storage',
-      unitPriceInrExGst: 35593,
-      gstPercent: 18,
-      quantity: 4,
-      notes: 'SHD-HDD-01 · 4x 8TB drives for Synology DS923+ (Sec 8 ₹42,000/ea)',
-    },
-    {
-      id: 'cart_22',
-      componentName: 'Seagate Expansion / WD Elements 8TB USB 3.0 External Backup HDD',
-      category: 'storage',
-      unitPriceInrExGst: 16949,
-      gstPercent: 18,
-      quantity: 2,
-      notes: 'SHD-BKP-01 · 2x cold/offsite backup drives (Sec 8 ₹20,000/ea)',
-    },
-    {
-      id: 'cart_23',
-      componentName: 'TP-Link Omada ER605 Router + TL-SG1024DE 24-Port Switch + EAP650 AP',
-      category: 'network',
-      unitPriceInrExGst: 63559,
-      gstPercent: 18,
-      quantity: 1,
-      notes: 'SHD-NET-01 · Core studio router, 24-port gigabit switch & Wi-Fi 6 AP',
-    },
-    {
-      id: 'cart_24',
-      componentName: 'D-Link Cat6 UTP 305m Cable Box + 24-Port Patch Panel & RJ45 Drops',
-      category: 'network',
-      unitPriceInrExGst: 33898,
-      gstPercent: 18,
-      quantity: 1,
-      notes: 'SHD-CBL-01 · Structured LAN cabling & wall drops for 13 desks + NAS',
-    },
-    {
-      id: 'cart_25',
-      componentName: 'Valrack 9U Wall-Mount Server Rack + APC Smart-UPS 2kVA Online',
-      category: 'ups',
-      unitPriceInrExGst: 35593,
-      gstPercent: 18,
-      quantity: 1,
-      notes: 'SHD-RCK-01 · Rack enclosure + dedicated NAS/network UPS',
-    },
-    {
-      id: 'cart_26',
-      componentName: 'Microsoft Windows 11 Pro 64-Bit OEM / FPP Retail License Key',
-      category: 'other',
-      unitPriceInrExGst: 13994,
-      gstPercent: 18,
-      quantity: 13,
-      notes: 'SHD-OS-01 · 13 commercial OS licenses (Sec 8 ₹2,14,695 total)',
-    },
-    {
-      id: 'cart_27',
-      componentName: 'Focusrite Scarlett 2i2 4th Gen + Kali LP-6 V2 + Beyerdynamic DT 770 Pro + Rode NT1 5th Gen',
-      category: 'peripheral',
-      unitPriceInrExGst: 63559,
-      gstPercent: 18,
-      quantity: 1,
-      notes: 'SHD-AUD-01 · Sound Designer studio audio interface, monitors, mic & cans',
-    },
-    {
-      id: 'cart_28',
-      componentName: 'Green Soul Zodiac Pro Ergonomic Chair + 150x75cm Studio Desk',
-      category: 'facility',
-      unitPriceInrExGst: 21186,
-      gstPercent: 18,
-      quantity: 13,
-      notes: 'SHD-FRN-01 · 13 ergonomic workstations & steel-frame studio desks',
-    },
-    {
-      id: 'cart_29',
-      componentName: 'Featherlite 6-Seater Conference Table + Samsung Fridge & IFB Microwave Fitout',
-      category: 'facility',
-      unitPriceInrExGst: 50847,
-      gstPercent: 18,
-      quantity: 1,
-      notes: 'SHD-FRN-02 · Meeting table, whiteboard & pantry appliances',
-    },
-    {
-      id: 'cart_30',
-      componentName: 'Daikin / LG 1.5 Ton 5-Star Inverter Split AC (MTKM50U)',
-      category: 'facility',
-      unitPriceInrExGst: 49153,
-      gstPercent: 18,
-      quantity: 3,
-      notes: 'SHD-FAC-01 · 3 split AC units for main dev floor & sound booth',
-    },
-    {
-      id: 'cart_31',
-      componentName: 'Havells 3-Phase DB Panel + Dedicated Earthing + Drywall Partitions & LED Lighting',
-      category: 'facility',
-      unitPriceInrExGst: 338983,
-      gstPercent: 18,
-      quantity: 1,
-      notes: 'SHD-FAC-02 · Electrical fit-out, workstation cabling & room partitions',
-    },
-    {
-      id: 'cart_32',
-      componentName: 'Kirloskar / Mahindra Powerol 15 kVA Silent Diesel Generator w/ AMF Panel',
-      category: 'facility',
-      unitPriceInrExGst: 423729,
-      gstPercent: 18,
-      quantity: 1,
-      notes: 'SHD-FAC-03 · Optional 15 kVA backup generator (₹5.00L incl. GST)',
-    },
-    {
-      id: 'cart_33',
-      componentName: 'Private Limited Incorporation + GST + MSME + Chennai Trade Registration Bundle',
-      category: 'other',
-      unitPriceInrExGst: 50000,
-      gstPercent: 0,
-      quantity: 1,
-      notes: 'SHD-REG-01 · Statutory studio entity setup & compliance fees',
-    },
-  ];
-
-  return specs.map((s) => ({
-    id: s.id,
-    created: SEED_TIMESTAMP,
-    updated: SEED_TIMESTAMP,
-    notes: s.notes,
-    attachments: [],
-    componentName: s.componentName,
-    category: s.category,
-    vendorName: '',
-    productLink: '',
-    unitPrice: inrToPaise(s.unitPriceInrExGst),
-    gstPercent: s.gstPercent,
-    quantity: s.quantity,
-    quoteValidUntil: '2027-01-15',
-    status: 'draft',
-    budgetYear: 1,
-    linkedExpenseId: null,
-  }));
 }

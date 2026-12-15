@@ -60,7 +60,7 @@ describe('Phases 2–6 — Full Application Workflows', () => {
     const ledger = buildMoneyLedger({ incomes, expenses, payslips, people });
     expect(ledger.length).toBe(15); // 1 income + 1 expense + 13 payslips
 
-    const expectedCash = 2000000 - 106200 - 584900; // ₹13,08,900
+    const expectedCash = 2000000 - 106200 - 633500; // ₹12,60,300
     expect(calculateCashInHand({ incomes, expenses, payslips })).toBe(
       inrToPaise(expectedCash),
     );

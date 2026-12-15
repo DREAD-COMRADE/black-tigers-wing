@@ -35,14 +35,14 @@ describe('Phase 1 — Studio Control System Core', () => {
     const payslips = await db.listPayslips();
 
     expect(people).toHaveLength(13);
-    expect(people.reduce((sum, p) => sum + p.monthlyGross, 0)).toBe(inrToPaise(620000));
+    expect(people.reduce((sum, p) => sum + p.monthlyGross, 0)).toBe(inrToPaise(665000));
 
-    // 13 seats * 4 items (workstation, monitor, ups, peripheral) + 14 shared items = 66 assets
+    // 13 seats * 4 items (workstation, monitor, mount, peripheral) + 14 shared items = 66 assets
     expect(assets).toHaveLength(66);
     expect(assets.every((a) => a.status === 'planned')).toBe(true);
 
-    expect(runningCosts).toHaveLength(12);
-    expect(calculateMonthlyRunningCostTotal(runningCosts)).toBe(inrToPaise(249947));
+    expect(runningCosts).toHaveLength(11);
+    expect(calculateMonthlyRunningCostTotal(runningCosts)).toBe(inrToPaise(402600));
 
     expect(stages).toHaveLength(3);
     expect(stages.reduce((sum, s) => sum + s.amount, 0)).toBe(inrToPaise(80936000));
@@ -50,7 +50,7 @@ describe('Phase 1 — Studio Control System Core', () => {
     expect(calculateCashInHand({ incomes, expenses, payslips })).toBe(0);
   });
 
-  it('Normal month: gross 620000, employee PF 35100, net 584900, employer PF 38025', async () => {
+  it('Normal month: gross 665000, employee PF 31500, net 633500, employer PF 34125', async () => {
     const people = await db.listPeople();
     const salaryChanges = await db.listSalaryChanges();
     const bonuses = await db.listBonuses();
@@ -65,14 +65,14 @@ describe('Phase 1 — Studio Control System Core', () => {
     });
 
     expect(summary.headcount).toBe(13);
-    expect(summary.earnedGross).toBe(inrToPaise(620000));
-    expect(summary.employeePF).toBe(inrToPaise(35100));
+    expect(summary.earnedGross).toBe(inrToPaise(665000));
+    expect(summary.employeePF).toBe(inrToPaise(31500));
     expect(summary.professionalTax).toBe(0);
-    expect(summary.net).toBe(inrToPaise(584900));
-    expect(summary.employerPF).toBe(inrToPaise(38025));
+    expect(summary.net).toBe(inrToPaise(633500));
+    expect(summary.employerPF).toBe(inrToPaise(34125));
   });
 
-  it('August or January: PT 16250, net 568650', async () => {
+  it('August or January: PT 16250, net 617250', async () => {
     const people = await db.listPeople();
     const salaryChanges = await db.listSalaryChanges();
     const bonuses = await db.listBonuses();
@@ -90,11 +90,11 @@ describe('Phase 1 — Studio Control System Core', () => {
       });
 
       expect(summary.professionalTax).toBe(inrToPaise(16250));
-      expect(summary.net).toBe(inrToPaise(568650));
+      expect(summary.net).toBe(inrToPaise(617250));
     }
   });
 
-  it('Director, normal month: net 77000. In August: 75750', async () => {
+  it('Director, normal month: net 97000. In August: 95750', async () => {
     const people = await db.listPeople();
     const director = people.find((p) => p.role === 'Game Director');
     expect(director).toBeDefined();
@@ -105,14 +105,14 @@ describe('Phase 1 — Studio Control System Core', () => {
       person: fullYearDirector,
       month: '2026-12',
     });
-    expect(normalRes.net).toBe(inrToPaise(77000));
+    expect(normalRes.net).toBe(inrToPaise(97000));
 
     const augRes = calculatePayslip({
       person: fullYearDirector,
       month: '2026-08',
     });
     expect(augRes.professionalTax).toBe(inrToPaise(1250));
-    expect(augRes.net).toBe(inrToPaise(75750));
+    expect(augRes.net).toBe(inrToPaise(95750));
   });
 
   it('Programmer with 2 unpaid days in a 30-day month: earned 46666.67, PF 2800, net 43866.67', async () => {
@@ -141,7 +141,7 @@ describe('Phase 1 — Studio Control System Core', () => {
     await db.approvePayrollRun(run.id, '2026-12-28');
 
     const decSlipBefore = payslips.find((p) => p.person === designer.id)!;
-    expect(decSlipBefore.earnedGross).toBe(inrToPaise(45000));
+    expect(decSlipBefore.earnedGross).toBe(inrToPaise(40000));
 
     // Propose and approve a raise effective next month (2027-01-01) on 2026-12-29
     const sc = await db.proposeSalaryChange({
@@ -157,7 +157,7 @@ describe('Phase 1 — Studio Control System Core', () => {
     // Verify December 2026 payslip is untouched
     const decSlipsAfter = await db.listPayslips(run.id);
     const decSlipAfter = decSlipsAfter.find((p) => p.person === designer.id)!;
-    expect(decSlipAfter.earnedGross).toBe(inrToPaise(45000));
+    expect(decSlipAfter.earnedGross).toBe(inrToPaise(40000));
     expect(decSlipAfter.net).toBe(decSlipBefore.net);
 
     // Verify January 2027 draft picks up the new gross
@@ -171,7 +171,8 @@ describe('Phase 1 — Studio Control System Core', () => {
 
     // Mutate snapshot in memory as Simulator would
     snapshot.people[0]!.monthlyGross = inrToPaise(150000);
-    snapshot.runningCosts[0]!.amount = inrToPaise(200000);
+    const rentRow = snapshot.runningCosts.find((r) => r.id === 'rc_rent')!;
+    rentRow.amount = inrToPaise(350000);
     snapshot.stages[0]!.amount = inrToPaise(1000000);
 
     // Real DB records must remain completely unchanged
@@ -179,8 +180,8 @@ describe('Phase 1 — Studio Control System Core', () => {
     const realRunningCosts = await db.listRunningCosts();
     const realStages = await db.listStages();
 
-    expect(realPeople[0]!.monthlyGross).toBe(inrToPaise(80000));
-    expect(realRunningCosts[0]!.amount).toBe(inrToPaise(90000));
+    expect(realPeople[0]!.monthlyGross).toBe(inrToPaise(100000));
+    expect(realRunningCosts.find((r) => r.id === 'rc_rent')!.amount).toBe(inrToPaise(200000));
     expect(realStages[0]!.amount).toBe(inrToPaise(30470000));
   });
 
@@ -220,11 +221,11 @@ describe('Phase 1 — Studio Control System Core', () => {
       }),
     ).toThrow(/type and a reason/i);
 
-    // Deduction > 50% triggers warning
+    // Deduction > 50% triggers warning (1,00,000 gross -> 50% threshold = 50,000)
     const highDeduction = calculatePayslip({
       person: director,
       month: '2026-12',
-      otherDeduction: { type: 'Loan', reason: 'Large recovery', amount: inrToPaise(45000) },
+      otherDeduction: { type: 'Loan', reason: 'Large recovery', amount: inrToPaise(55000) },
     });
     expect(highDeduction.warnings.some((w) => w.includes('50%'))).toBe(true);
 

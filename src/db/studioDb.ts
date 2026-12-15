@@ -142,8 +142,45 @@ export class StudioDatabase {
       this.initialized = true;
     } else {
       this.initialized = true;
+      const isUpToDateSpec = existingSettings.planExtras?.specVersion === '2026-12-14-v2';
+
+      if (!isUpToDateSpec) {
+        const [incCount, expCount, slipCount, scCount, bonCount, existingPeople] =
+          await Promise.all([
+            this.db.incomes.count(),
+            this.db.expenses.count(),
+            this.db.payslips.count(),
+            this.db.salaryChanges.count(),
+            this.db.bonuses.count(),
+            this.db.people.toArray(),
+          ]);
+
+        const untouchedBaseline =
+          incCount === 0 &&
+          expCount === 0 &&
+          slipCount === 0 &&
+          scCount === 0 &&
+          bonCount === 0 &&
+          existingPeople.every(
+            (p) => p.notes.includes('Baseline') || p.notes.includes('Section 5'),
+          );
+
+        if (untouchedBaseline) {
+          const preservedSeq = Math.max(
+            existingSettings.lastEmployeeSequence ?? 0,
+            maxSequenceInCodes(existingPeople.map((p) => p.employeeCode)),
+          );
+          await this.seedBaseline(preservedSeq);
+          return;
+        }
+      }
+
       let didUpgradeSettings = false;
-      if (!existingSettings.planExtras || existingSettings.planExtras.hardwareCartAllocatedBudget === undefined) {
+      if (
+        !existingSettings.planExtras ||
+        existingSettings.planExtras.hardwareCartAllocatedBudget === undefined ||
+        !isUpToDateSpec
+      ) {
         await this.getSettings();
         didUpgradeSettings = true;
       }
@@ -154,17 +191,8 @@ export class StudioDatabase {
         }
       }
       const existingCart = await this.db.hardwareCartItems.toArray();
-      const onlyOldStarter =
-        existingCart.length === 0 ||
-        (existingCart.length <= 3 &&
-          existingCart.every(
-            (c) =>
-              (c.id === 'cart_01' || c.id === 'cart_02' || c.id === 'cart_03') &&
-              c.status === 'draft' &&
-              !c.productLink,
-          ));
-      if (onlyOldStarter) {
-        await this.syncBaselineHardwareCart(true);
+      if (existingCart.length < 52) {
+        await this.syncBaselineHardwareCart(!isUpToDateSpec);
       }
     }
   }
@@ -362,7 +390,8 @@ export class StudioDatabase {
       ...basePlan,
       meritPoolPercent: basePlan.meritPoolPercent ?? 9,
       performanceTiers: basePlan.performanceTiers ?? DEFAULT_PERFORMANCE_TIERS,
-      hardwareCartAllocatedBudget: basePlan.hardwareCartAllocatedBudget ?? 629649600,
+      hardwareCartAllocatedBudget: basePlan.hardwareCartAllocatedBudget ?? 582193800,
+      specVersion: basePlan.specVersion ?? '2026-12-14-v2',
     };
 
     const normalized = studioSettingsSchema.parse({
@@ -377,7 +406,8 @@ export class StudioDatabase {
       s.lastEmployeeSequence === undefined ||
       !s.planExtras ||
       s.planExtras.meritPoolPercent === undefined ||
-      s.planExtras.hardwareCartAllocatedBudget === undefined
+      s.planExtras.hardwareCartAllocatedBudget === undefined ||
+      !s.planExtras.specVersion
     ) {
       await this.db.settings.put(normalized);
     }
@@ -1094,7 +1124,7 @@ export class StudioDatabase {
         upgradeUneditedStarter &&
         cur.status === 'draft' &&
         !cur.productLink &&
-        (cur.id === 'cart_01' || cur.id === 'cart_02' || cur.id === 'cart_03')
+        !cur.vendorName
       ) {
         toPut.push(item);
       }

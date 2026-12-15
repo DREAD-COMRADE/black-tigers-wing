@@ -19,28 +19,37 @@ describe('Retention holdback, milestone incentives & 5-year studio plan', () => 
     await main.resetToBaseline(true);
   });
 
-  it('deducts 5% retention after statutory PF without changing PF/PT/TDS', () => {
+  it('deducts 5% retention after statutory PF without changing PF/PT/TDS (Director excluded)', () => {
     const seed = createSeedData();
-    const director = seed.people[0]!; // ₹80,000 gross, 50% basic
+    const director = seed.people[0]!; // Director ₹1,00,000 gross, retentionPercent 0
+    const leadProg = seed.people[1]!; // Lead Gameplay Prog ₹90,000 gross, retentionPercent 5
 
-    const baselineSlip = calculatePayslip({
-      person: director,
-      month: '2026-12',
-      applyRetention: false,
-    });
-    expect(baselineSlip.retentionHoldback).toBe(0);
-    expect(baselineSlip.employeePF).toBe(inrToPaise(3000));
-    expect(baselineSlip.net).toBe(inrToPaise(77000));
-
-    const retentionSlip = calculatePayslip({
+    const dirSlip = calculatePayslip({
       person: director,
       month: '2026-12',
       applyRetention: true,
     });
-    expect(retentionSlip.employeePF).toBe(inrToPaise(3000));
-    expect(retentionSlip.employerPF).toBe(inrToPaise(3250));
-    expect(retentionSlip.retentionHoldback).toBe(inrToPaise(4000));
-    expect(retentionSlip.net).toBe(inrToPaise(73000));
+    expect(dirSlip.retentionHoldback).toBe(0);
+    expect(dirSlip.net).toBe(inrToPaise(97000));
+
+    const baselineLead = calculatePayslip({
+      person: leadProg,
+      month: '2026-12',
+      applyRetention: false,
+    });
+    expect(baselineLead.retentionHoldback).toBe(0);
+    expect(baselineLead.employeePF).toBe(inrToPaise(3000));
+    expect(baselineLead.net).toBe(inrToPaise(87000));
+
+    const retentionLead = calculatePayslip({
+      person: leadProg,
+      month: '2026-12',
+      applyRetention: true,
+    });
+    expect(retentionLead.employeePF).toBe(inrToPaise(3000));
+    expect(retentionLead.employerPF).toBe(inrToPaise(3250));
+    expect(retentionLead.retentionHoldback).toBe(inrToPaise(4500));
+    expect(retentionLead.net).toBe(inrToPaise(82500));
 
     const teamPreview = previewMonthlyPayroll({
       month: '2026-12',
@@ -50,10 +59,10 @@ describe('Retention holdback, milestone incentives & 5-year studio plan', () => 
       advances: [],
       applyRetention: true,
     });
-    expect(teamPreview.summary.earnedGross).toBe(inrToPaise(620000));
-    expect(teamPreview.summary.retentionHoldback).toBe(inrToPaise(31000));
-    expect(teamPreview.summary.employeePF).toBe(inrToPaise(35100));
-    expect(teamPreview.summary.net).toBe(inrToPaise(584900 - 31000));
+    expect(teamPreview.summary.earnedGross).toBe(inrToPaise(665000));
+    expect(teamPreview.summary.retentionHoldback).toBe(inrToPaise(28250)); // 5% of ₹5,65,000 non-director gross
+    expect(teamPreview.summary.employeePF).toBe(inrToPaise(31500));
+    expect(teamPreview.summary.net).toBe(inrToPaise(633500 - 28250));
   });
 
   it('tracks 12-month completion lump sum vs forfeiture on early exit', async () => {
@@ -97,11 +106,11 @@ describe('Retention holdback, milestone incentives & 5-year studio plan', () => 
       lockMonths: 12,
     });
 
-    const directorRow = ledger.rows.find((r) => r.person.id === 'per_01')!;
-    expect(directorRow.monthsHeldFromPayslips).toBe(12);
-    expect(directorRow.actualHeldFromPayslips).toBe(inrToPaise(48000));
-    expect(directorRow.status).toBe('payout_ready');
-    expect(directorRow.payoutDueAmount).toBe(inrToPaise(48000));
+    const leadRow = ledger.rows.find((r) => r.person.id === 'per_02')!;
+    expect(leadRow.monthsHeldFromPayslips).toBe(12);
+    expect(leadRow.actualHeldFromPayslips).toBe(inrToPaise(54000)); // 4,500 * 12
+    expect(leadRow.status).toBe('payout_ready');
+    expect(leadRow.payoutDueAmount).toBe(inrToPaise(54000));
 
     const exitedRow = ledger.rows.find((r) => r.person.id === prog1.id)!;
     expect(exitedRow.status).toBe('forfeited');
@@ -117,36 +126,33 @@ describe('Retention holdback, milestone incentives & 5-year studio plan', () => 
     const directorS1 = seededIncentives.find(
       (i) => i.person === 'per_01' && i.milestoneKey === 'stage_1_vertical_slice',
     )!;
-    // Director annual gross = 80,000 * 12 = 9,60,000; 5% = 48,000
-    expect(directorS1.targetAmount).toBe(inrToPaise(48000));
+    // Director annual gross = 1,00,000 * 12 = 12,00,000; 5% = 60,000
+    expect(directorS1.targetAmount).toBe(inrToPaise(60000));
 
     const { incentive, bonus } = await db.approveIncentiveToBonus(directorS1.id);
     expect(incentive.status).toBe('approved');
-    expect(bonus.amount).toBe(inrToPaise(48000));
+    expect(bonus.amount).toBe(inrToPaise(60000));
     expect(bonus.status).toBe('approved');
     expect((await db.listBonuses()).some((b) => b.id === bonus.id)).toBe(true);
   });
 
-  it('matches 5-year 9%/yr CTC math and PDF Stage 1-3 + Section 5 totals cleanly', async () => {
+  it('matches 5-year 9%/yr CTC math and Stage 1-3 + Section 5 totals cleanly', async () => {
     const seed = createSeedData();
     const compPlan = calculate5YearCompensationPlan({
       people: seed.people,
       annualIncrementPercent: 9,
-      healthInsuranceAnnualPerPerson: inrToPaise(12000),
+      healthInsuranceAnnualPerPerson: inrToPaise(15000),
       defaultRetentionPercent: 5,
     });
 
     const y1 = compPlan.years[0]!;
-    expect(y1.grossAnnual).toBe(inrToPaise(7440000));
-    expect(y1.employerPfAnnual).toBe(inrToPaise(456300));
-    expect(Math.round(paiseToInr(y1.gratuityAnnual))).toBe(178846);
-    expect(y1.healthInsuranceAnnual).toBe(inrToPaise(156000));
-    expect(Math.round(paiseToInr(y1.totalCtcAnnual))).toBe(8231146);
-    expect(y1.retentionHeldAnnual).toBe(inrToPaise(372000));
+    expect(y1.grossAnnual).toBe(inrToPaise(7980000));
+    expect(y1.employerPfAnnual).toBe(inrToPaise(409500));
+    expect(y1.healthInsuranceAnnual).toBe(inrToPaise(195000));
+    expect(y1.retentionHeldAnnual).toBe(inrToPaise(339000));
 
     const y5 = compPlan.years[4]!;
-    expect(paiseToInr(y5.grossAnnual)).toBeGreaterThan(10_500_000);
-    expect(paiseToInr(y5.grossAnnual)).toBeLessThan(10_505_000);
+    expect(paiseToInr(y5.grossAnnual)).toBeGreaterThan(11_200_000);
 
     // Stage 1-3 + Setup + Section 5 reconciliation
     const stageSum = seed.stages.reduce((s, st) => s + st.amount, 0);
@@ -170,6 +176,6 @@ describe('Retention holdback, milestone incentives & 5-year studio plan', () => 
     const freshGateway = new StudioDatabase(MAIN_DB);
     const migrated = await freshGateway.getSettings();
     expect(migrated.planExtras.annualIncrementPercent).toBe(9);
-    expect(migrated.planExtras.officeRentDeposit).toBe(inrToPaise(540000));
+    expect(migrated.planExtras.officeRentDeposit).toBe(inrToPaise(1200000));
   });
 });

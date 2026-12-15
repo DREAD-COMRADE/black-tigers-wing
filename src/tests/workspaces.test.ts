@@ -127,9 +127,9 @@ describe('IDs and drafts', () => {
     expect(result.warnings.length).toBeGreaterThan(0);
 
     // Salaries preserved because salariesHidden=true, notes updated, protected tables untouched
-    const updatedDesigner = (await work.listPeople()).find((p) => p.id === 'per_02')!;
-    expect(updatedDesigner.notes).toBe('AI updated note');
-    expect(updatedDesigner.monthlyGross).toBe(inrToPaise(45000));
+    const updatedLead = (await work.listPeople()).find((p) => p.id === 'per_02')!;
+    expect(updatedLead.notes).toBe('AI updated note');
+    expect(updatedLead.monthlyGross).toBe(inrToPaise(90000));
     expect((await work.getSettings()).studioName).toBe('Dread Comrade Studios');
     expect((await work.listPayrollRuns())).toHaveLength(1);
     expect((await work.listPayslips())).toHaveLength(13);

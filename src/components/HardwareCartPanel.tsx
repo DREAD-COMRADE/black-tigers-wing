@@ -60,7 +60,7 @@ export function HardwareCartPanel({
   const t = useTheme();
   const today = new Date().toISOString().slice(0, 10);
   const allocatedBudget =
-    settings.planExtras.hardwareCartAllocatedBudget ?? inrToPaise(6296496);
+    settings.planExtras.hardwareCartAllocatedBudget ?? inrToPaise(5821938);
 
   const summary = useMemo(
     () =>
@@ -379,7 +379,7 @@ export function HardwareCartPanel({
             }}
             className={`px-3 py-1.5 text-xs rounded ${t.btnSecondary} cursor-pointer`}
           >
-            Sync Studio Parts
+            Sync 52 Manifest Parts
           </button>
           <button
             type="button"

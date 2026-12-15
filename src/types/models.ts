@@ -339,6 +339,7 @@ export interface StudioPlanExtras {
   meritPoolPercent?: number;
   performanceTiers?: PerformanceTierConfig[];
   hardwareCartAllocatedBudget?: Paise;
+  specVersion?: string;
 }
 
 export interface StudioSettings {
