@@ -13,6 +13,7 @@ import type {
   StudioSettings,
 } from '../types/models';
 import { DEFAULT_TAX_RATES } from '../calculations/payroll';
+import { REBALANCED_ART_BY_PERSON_ID } from '../utils/artSpecializations';
 import { createDefaultEmployeeDirectory } from '../utils/employeeId';
 import { inrToPaise } from '../utils/format';
 import {
@@ -79,19 +80,20 @@ interface TeamTemplate {
   isDirector: boolean;
   pcTier: 'Standard' | '3D';
   hardwareTier: string;
+  legacyRole?: string;
+  primarySpecializations?: string[];
+  supportSpecializations?: string[];
+  specializationNotes?: string;
 }
 
 const ROLE_DEPT_MAP: Record<string, string> = {
   'Game Director (founder)': 'Direction',
   'Lead Gameplay Programmer': 'Programming',
-  'Technical Artist': 'Art',
-  'Character Artist': 'Art',
+  'Senior 3D Generalist': 'Art',
+  '3D Generalist': 'Art',
   'Mid Gameplay Programmer': 'Programming',
   'Junior Gameplay Programmer': 'Programming',
   'Game Designer': 'Design',
-  'Environment Artist': 'Art',
-  'Hard Surface Artist': 'Art',
-  'Rigging Artist': 'Art',
   'Level Designer': 'Design',
   'UI/UX Designer': 'Design',
   'Sound Designer': 'Audio',
@@ -100,33 +102,44 @@ const ROLE_DEPT_MAP: Record<string, string> = {
 const ROLE_CLEAN_NAME_MAP: Record<string, { role: string; name: string }> = {
   'Game Director (founder)': { role: 'Game Director', name: 'Game Director (Founder)' },
   'Lead Gameplay Programmer': { role: 'Lead Gameplay Programmer', name: 'Lead Gameplay Programmer' },
-  'Technical Artist': { role: 'Technical Artist', name: 'Technical Artist' },
-  'Character Artist': { role: 'Character Artist', name: 'Character Artist' },
+  'Senior 3D Generalist': { role: 'Senior 3D Generalist', name: 'Senior 3D Generalist' },
+  '3D Generalist': { role: '3D Generalist', name: '3D Generalist' },
   'Mid Gameplay Programmer': { role: 'Gameplay Programmer', name: 'Mid Gameplay Programmer' },
   'Junior Gameplay Programmer': { role: 'Gameplay Programmer', name: 'Junior Gameplay Programmer' },
   'Game Designer': { role: 'Game Designer', name: 'Game Designer' },
-  'Environment Artist': { role: 'Environment Artist', name: 'Environment Artist' },
-  'Hard Surface Artist': { role: 'Hard Surface Artist', name: 'Hard Surface Artist' },
-  'Rigging Artist': { role: 'Rigging Artist', name: 'Rigging Artist' },
   'Level Designer': { role: 'Level Designer', name: 'Level Designer' },
   'UI/UX Designer': { role: 'UI/UX Designer', name: 'UI/UX Designer' },
   'Sound Designer': { role: 'Sound Designer', name: 'Sound Designer' },
 };
 
+const ART_DISPLAY_NAME_BY_PERSON_ID: Record<string, string> = {
+  per_03: 'Senior 3D Generalist (Shaders & VFX)',
+  per_04: '3D Generalist (Characters & Organic)',
+  per_08: '3D Generalist (Environment & Lighting)',
+  per_09: '3D Generalist (Weapons & Hard Surface)',
+  per_10: '3D Generalist (Rigging & Animation)',
+};
+
 const TEAM_TEMPLATES: TeamTemplate[] = PAYROLL_ROLES_LOCKED.map((r, idx) => {
   const num = String(idx + 1).padStart(2, '0');
   const num3 = String(idx + 1).padStart(3, '0');
+  const id = `per_${num}`;
+  const artSeat = REBALANCED_ART_BY_PERSON_ID.get(id);
   const clean = ROLE_CLEAN_NAME_MAP[r.role] ?? { role: r.role, name: r.role };
   return {
-    id: `per_${num}`,
+    id,
     code: `DCS-${num3}`,
-    name: clean.name,
-    role: clean.role,
-    department: ROLE_DEPT_MAP[r.role] ?? 'Production',
-    grossInr: r.monthlyGrossInr,
+    name: ART_DISPLAY_NAME_BY_PERSON_ID[id] ?? clean.name,
+    role: artSeat ? artSeat.unifiedRole : clean.role,
+    department: artSeat ? 'Art' : (ROLE_DEPT_MAP[r.role] ?? 'Production'),
+    grossInr: artSeat ? artSeat.monthlyGrossInr : r.monthlyGrossInr,
     isDirector: r.isDirector,
     pcTier: r.hardwareTier.startsWith('1') ? '3D' : 'Standard',
     hardwareTier: r.hardwareTier,
+    legacyRole: artSeat?.legacyRole,
+    primarySpecializations: artSeat ? [...artSeat.primarySpecializations] : undefined,
+    supportSpecializations: artSeat ? [...artSeat.supportSpecializations] : undefined,
+    specializationNotes: artSeat?.specializationNotes,
   };
 });
 
@@ -287,7 +300,7 @@ export function createSeedData(): {
       id: t.id,
       created: SEED_TIMESTAMP,
       updated: SEED_TIMESTAMP,
-      notes: `${t.hardwareTier} · Section 5 Locked Role`,
+      notes: `${t.hardwareTier} · Section 5 Locked Role${t.legacyRole ? ` · 3D Generalist Matrix (${t.legacyRole})` : ''}`,
       attachments: [],
       employeeCode: t.code,
       name: t.name,
@@ -303,6 +316,10 @@ export function createSeedData(): {
       pcAsset: pcAssetId,
       retentionPercent: t.isDirector ? 0 : 5, // Director excluded per Section 5
       healthInsuranceAnnual: inrToPaise(15000), // ₹15,000/head/yr per Section 5
+      ...(t.legacyRole ? { legacyRole: t.legacyRole } : {}),
+      ...(t.primarySpecializations ? { primarySpecializations: t.primarySpecializations } : {}),
+      ...(t.supportSpecializations ? { supportSpecializations: t.supportSpecializations } : {}),
+      ...(t.specializationNotes ? { specializationNotes: t.specializationNotes } : {}),
     });
 
     assets.push({

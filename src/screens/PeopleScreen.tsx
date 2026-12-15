@@ -6,6 +6,7 @@ import {
   nextEmployeeId,
 } from '../utils/employeeId';
 import { useMemo, useState } from 'react';
+import { ArtGeneralistMatrixPanel } from '../components/ArtGeneralistMatrixPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DataTable, type ColumnDef, type FilterDef } from '../components/DataTable';
 import { Modal } from '../components/Modal';
@@ -20,6 +21,11 @@ import type {
   PersonStatus,
   SalaryChange,
 } from '../types/models';
+import {
+  ART_SPECIALIZATION_TAGS,
+  isArtGeneralistSeat,
+  validateArtCandidateSelection,
+} from '../utils/artSpecializations';
 import { formatDateDDMMMYYYY, formatINR, inrToPaise, paiseToInr } from '../utils/format';
 import { calculateAnnualGratuityProvision } from '../calculations/payroll';
 import { useBeforeUnloadWarning } from '../utils/useUnsavedChanges';
@@ -47,12 +53,14 @@ export function PeopleScreen({
 }: PeopleScreenProps) {
   const safeDirectory = directory ?? createDefaultEmployeeDirectory();
   const t = useTheme();
+  const [peopleTab, setPeopleTab] = useState<'roster' | 'art-matrix'>('roster');
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [profileTab, setProfileTab] = useState<ProfileTab>('details');
   const [showAddModal, setShowAddModal] = useState(false);
   const [pendingDiscardAction, setPendingDiscardAction] = useState<(() => void) | null>(null);
   const [confirmIssueId, setConfirmIssueId] = useState(false);
+  const [showArtSpecEditor, setShowArtSpecEditor] = useState(false);
 
   // Add person form state
   const [newName, setNewName] = useState('');
@@ -61,6 +69,10 @@ export function PeopleScreen({
   const [newJoinDate, setNewJoinDate] = useState(new Date().toISOString().slice(0, 10));
   const [newGrossInr, setNewGrossInr] = useState('45000');
   const [newStatus, setNewStatus] = useState<PersonStatus>('active');
+  const [newLegacyRole, setNewLegacyRole] = useState('');
+  const [newPrimarySpecs, setNewPrimarySpecs] = useState<string[]>([]);
+  const [newSupportSpecs, setNewSupportSpecs] = useState<string[]>(['UV Mapping']);
+  const [newSpecNotes, setNewSpecNotes] = useState('');
   const [formError, setFormError] = useState('');
 
   // Advance form state
@@ -112,7 +124,42 @@ export function PeopleScreen({
     setEditDraft({ ...person });
     setProfileTab('details');
     setEditing(false);
+    setShowArtSpecEditor(
+      isArtGeneralistSeat(person) ||
+        Boolean(person.primarySpecializations?.length) ||
+        Boolean(person.supportSpecializations?.length),
+    );
     setFormError('');
+  }
+
+  function toggleDraftPrimarySpec(tag: string) {
+    if (!editDraft) return;
+    const prevPrim = editDraft.primarySpecializations ?? [];
+    const prevSup = editDraft.supportSpecializations ?? [];
+    const nextPrim = prevPrim.includes(tag)
+      ? prevPrim.filter((x) => x !== tag)
+      : [...prevPrim, tag];
+    const nextSup = prevSup.filter((x) => x !== tag);
+    setEditDraft({
+      ...editDraft,
+      primarySpecializations: nextPrim,
+      supportSpecializations: nextSup,
+    });
+  }
+
+  function toggleDraftSupportSpec(tag: string) {
+    if (!editDraft) return;
+    const prevPrim = editDraft.primarySpecializations ?? [];
+    const prevSup = editDraft.supportSpecializations ?? [];
+    const nextSup = prevSup.includes(tag)
+      ? prevSup.filter((x) => x !== tag)
+      : [...prevSup, tag];
+    const nextPrim = prevPrim.filter((x) => x !== tag);
+    setEditDraft({
+      ...editDraft,
+      primarySpecializations: nextPrim,
+      supportSpecializations: nextSup,
+    });
   }
 
   async function handleSaveDetails(e: React.FormEvent) {
@@ -133,7 +180,11 @@ export function PeopleScreen({
         bankRefLast4: editDraft.bankRefLast4.trim(),
         pcAsset: editDraft.pcAsset || null,
         retentionPercent: editDraft.retentionPercent ?? 5,
-        healthInsuranceAnnual: editDraft.healthInsuranceAnnual ?? inrToPaise(12000),
+        healthInsuranceAnnual: editDraft.healthInsuranceAnnual ?? inrToPaise(15000),
+        legacyRole: editDraft.legacyRole?.trim() || undefined,
+        primarySpecializations: editDraft.primarySpecializations ?? [],
+        supportSpecializations: editDraft.supportSpecializations ?? [],
+        specializationNotes: editDraft.specializationNotes?.trim() || undefined,
         notes: editDraft.notes,
       });
       setEditing(false);
@@ -168,6 +219,7 @@ export function PeopleScreen({
         );
       }
 
+      const isArtPerson = isArtGeneralistSeat({ department: newDept, role: newRole });
       await studioDb.createPerson({
         employeeCode: initialCode,
         name: newName.trim(),
@@ -182,11 +234,23 @@ export function PeopleScreen({
         bankRefLast4: '',
         pcAsset: null,
         retentionPercent: 5,
-        healthInsuranceAnnual: inrToPaise(12000),
+        healthInsuranceAnnual: inrToPaise(15000),
+        ...(isArtPerson || newPrimarySpecs.length > 0
+          ? {
+              legacyRole: newLegacyRole.trim() || undefined,
+              primarySpecializations: newPrimarySpecs,
+              supportSpecializations: newSupportSpecs,
+              specializationNotes: newSpecNotes.trim() || undefined,
+            }
+          : {}),
       });
       setShowAddModal(false);
       setNewName('');
       setNewRole('');
+      setNewLegacyRole('');
+      setNewPrimarySpecs([]);
+      setNewSupportSpecs(['UV Mapping']);
+      setNewSpecNotes('');
       onRefresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to add person.');
@@ -241,7 +305,19 @@ export function PeopleScreen({
       render: (r) => (
         <div>
           <p>{r.role}</p>
-          <p className={`text-xs ${t.muted}`}>{r.department}</p>
+          <p className={`text-xs ${t.muted}`}>
+            {r.department}
+            {r.legacyRole ? ` · was ${r.legacyRole}` : ''}
+          </p>
+          {r.primarySpecializations && r.primarySpecializations.length > 0 && (
+            <div className="flex flex-wrap gap-1 mt-1">
+              {r.primarySpecializations.map((tag) => (
+                <span key={tag} className={`px-1.5 py-0.5 text-[10px] rounded ${t.badgeStrong}`}>
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       ),
     },
@@ -315,55 +391,96 @@ export function PeopleScreen({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className={`p-4 border rounded ${t.surface}`}>
-          <p className={`text-xs uppercase tracking-wider ${t.muted}`}>Active Headcount</p>
-          <p className="text-2xl font-semibold mt-1">
-            {people.filter((p) => !p.archived && p.status === 'active').length}
-          </p>
+      <div className={`flex flex-wrap items-center justify-between gap-2 border-b ${t.border} pb-3`}>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setPeopleTab('roster')}
+            className={`px-3 py-1.5 text-xs rounded cursor-pointer ${
+              peopleTab === 'roster' ? t.tabActive : t.tabInactive
+            }`}
+          >
+            Team Roster ({people.filter((p) => !p.archived).length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setPeopleTab('art-matrix')}
+            className={`px-3 py-1.5 text-xs rounded cursor-pointer ${
+              peopleTab === 'art-matrix' ? t.tabActive : t.tabInactive
+            }`}
+          >
+            3D Generalist Matrix (9-Tag)
+          </button>
         </div>
-        <div className={`p-4 border rounded ${t.surface}`}>
-          <p className={`text-xs uppercase tracking-wider ${t.muted}`}>Total Monthly Gross</p>
-          <p className="text-2xl font-semibold mt-1 font-mono">{formatINR(totalMonthlyGross)}</p>
-        </div>
-        <div className={`p-4 border rounded ${t.surface}`}>
-          <p className={`text-xs uppercase tracking-wider ${t.muted}`}>
-            Annual Gratuity Provision (Est.)
-          </p>
-          <p className="text-2xl font-semibold mt-1 font-mono">
-            {formatINR(
-              people
-                .filter((p) => !p.archived && p.status !== 'exited')
-                .reduce(
-                  (s, p) => s + calculateAnnualGratuityProvision(p.monthlyGross, p.basicPercent),
-                  0,
-                ),
-              { showDecimals: 'never' },
-            )}
-          </p>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setFormError('');
+            setShowAddModal(true);
+          }}
+          className={`px-3 py-1.5 text-xs rounded ${t.btnPrimary} cursor-pointer`}
+        >
+          + Add Person
+        </button>
       </div>
 
-      <DataTable
-        title="Team Roster (click a row to open profile)"
-        rows={people}
-        columns={columns}
-        searchPlaceholder="Search name, code, role..."
-        searchText={(r) => `${r.employeeCode} ${r.name} ${r.role} ${r.department}`}
-        filters={filters}
-        onAdd={() => {
-          setFormError('');
-          setShowAddModal(true);
-        }}
-        addLabel="+ Add Person"
-        onEdit={(r) => openProfile(r)}
-        onRowClick={(r) => openProfile(r)}
-        onArchiveToggle={async (r) => {
-          await studioDb.updatePerson(r.id, { archived: !r.archived });
-          onRefresh();
-        }}
-        csvFilename="studio-people.csv"
-      />
+      {peopleTab === 'art-matrix' ? (
+        <ArtGeneralistMatrixPanel people={people} onEditPerson={openProfile} />
+      ) : (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className={`p-4 border rounded ${t.surface}`}>
+              <p className={`text-xs uppercase tracking-wider ${t.muted}`}>Active Headcount</p>
+              <p className="text-2xl font-semibold mt-1">
+                {people.filter((p) => !p.archived && p.status === 'active').length}
+              </p>
+            </div>
+            <div className={`p-4 border rounded ${t.surface}`}>
+              <p className={`text-xs uppercase tracking-wider ${t.muted}`}>Total Monthly Gross</p>
+              <p className="text-2xl font-semibold mt-1 font-mono">{formatINR(totalMonthlyGross)}</p>
+            </div>
+            <div className={`p-4 border rounded ${t.surface}`}>
+              <p className={`text-xs uppercase tracking-wider ${t.muted}`}>
+                Annual Gratuity Provision (Est.)
+              </p>
+              <p className="text-2xl font-semibold mt-1 font-mono">
+                {formatINR(
+                  people
+                    .filter((p) => !p.archived && p.status !== 'exited')
+                    .reduce(
+                      (s, p) => s + calculateAnnualGratuityProvision(p.monthlyGross, p.basicPercent),
+                      0,
+                    ),
+                  { showDecimals: 'never' },
+                )}
+              </p>
+            </div>
+          </div>
+
+          <DataTable
+            title="Team Roster (click a row to open profile)"
+            rows={people}
+            columns={columns}
+            searchPlaceholder="Search name, code, role, or 9-tag specialty..."
+            searchText={(r) =>
+              `${r.employeeCode} ${r.name} ${r.role} ${r.department} ${r.legacyRole ?? ''} ${(r.primarySpecializations ?? []).join(' ')} ${(r.supportSpecializations ?? []).join(' ')} ${r.specializationNotes ?? ''}`
+            }
+            filters={filters}
+            onAdd={() => {
+              setFormError('');
+              setShowAddModal(true);
+            }}
+            addLabel="+ Add Person"
+            onEdit={(r) => openProfile(r)}
+            onRowClick={(r) => openProfile(r)}
+            onArchiveToggle={async (r) => {
+              await studioDb.updatePerson(r.id, { archived: !r.archived });
+              onRefresh();
+            }}
+            csvFilename="studio-people.csv"
+          />
+        </>
+      )}
 
       {/* Profile Modal with 5 Tabs */}
       <Modal
@@ -501,6 +618,38 @@ export function PeopleScreen({
                         : 'None'
                     }
                   />
+                  {selectedPerson.legacyRole && (
+                    <ReadOnlyField label="Legacy Title" value={selectedPerson.legacyRole} />
+                  )}
+                  {(isArtGeneralistSeat(selectedPerson) ||
+                    (selectedPerson.primarySpecializations?.length ?? 0) > 0 ||
+                    (selectedPerson.supportSpecializations?.length ?? 0) > 0) && (
+                    <>
+                      <ReadOnlyField
+                        label="Primary Specializations"
+                        value={
+                          selectedPerson.primarySpecializations?.length
+                            ? selectedPerson.primarySpecializations.join(', ')
+                            : 'None assigned'
+                        }
+                      />
+                      <ReadOnlyField
+                        label="Support / Working Knowledge"
+                        value={
+                          selectedPerson.supportSpecializations?.length
+                            ? selectedPerson.supportSpecializations.join(', ')
+                            : 'None assigned'
+                        }
+                      />
+                      {selectedPerson.specializationNotes && (
+                        <ReadOnlyField
+                          label="Specialization Focus"
+                          value={selectedPerson.specializationNotes}
+                          span={2}
+                        />
+                      )}
+                    </>
+                  )}
                   <ReadOnlyField label="Notes" value={selectedPerson.notes} span={2} />
                 </dl>
               </div>
@@ -704,6 +853,115 @@ export function PeopleScreen({
                     </select>
                   </div>
                 </div>
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-medium">
+                      3D Art 9-Tag Specializations
+                    </label>
+                    {!isArtGeneralistSeat(editDraft) && (
+                      <button
+                        type="button"
+                        onClick={() => setShowArtSpecEditor((v) => !v)}
+                        className={`text-[11px] underline ${t.muted} cursor-pointer`}
+                      >
+                        {showArtSpecEditor ? 'Hide Art Tags' : 'Assign 3D Art Tags'}
+                      </button>
+                    )}
+                  </div>
+                  {(showArtSpecEditor || isArtGeneralistSeat(editDraft)) && (() => {
+                    const prim = editDraft.primarySpecializations ?? [];
+                    const sup = editDraft.supportSpecializations ?? [];
+                    const ruleEval = validateArtCandidateSelection({
+                      primary: prim,
+                      support: sup,
+                      isSenior: editDraft.role.toLowerCase().includes('senior'),
+                    });
+                    return (
+                      <div className={`p-3 border rounded ${t.surfaceMuted} space-y-3 text-xs`}>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-medium mb-1">
+                              Legacy Role (Optional)
+                            </label>
+                            <input
+                              type="text"
+                              value={editDraft.legacyRole ?? ''}
+                              onChange={(e) =>
+                                setEditDraft({ ...editDraft, legacyRole: e.target.value })
+                              }
+                              placeholder="e.g. Technical Artist"
+                              className={`w-full px-2.5 py-1 rounded ${t.input}`}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-medium mb-1">
+                              Specialization Focus / Sub-Notes
+                            </label>
+                            <input
+                              type="text"
+                              value={editDraft.specializationNotes ?? ''}
+                              onChange={(e) =>
+                                setEditDraft({
+                                  ...editDraft,
+                                  specializationNotes: e.target.value,
+                                })
+                              }
+                              placeholder="e.g. Weapons/Vehicles & Trim Sheets"
+                              className={`w-full px-2.5 py-1 rounded ${t.input}`}
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <p className={`mb-1 font-medium ${t.muted}`}>
+                            Primary Specializations ({prim.length} selected):
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {ART_SPECIALIZATION_TAGS.map((tag) => (
+                              <button
+                                key={`edit-prim-${tag}`}
+                                type="button"
+                                onClick={() => toggleDraftPrimarySpec(tag)}
+                                className={`px-2 py-1 rounded text-[11px] cursor-pointer ${
+                                  prim.includes(tag) ? t.tabActive : t.tabInactive
+                                }`}
+                              >
+                                {tag}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <p className={`mb-1 font-medium ${t.muted}`}>
+                            Generalist Support Tags ({sup.length} selected):
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {ART_SPECIALIZATION_TAGS.map((tag) => (
+                              <button
+                                key={`edit-sup-${tag}`}
+                                type="button"
+                                onClick={() => toggleDraftSupportSpec(tag)}
+                                className={`px-2 py-1 rounded text-[11px] cursor-pointer ${
+                                  sup.includes(tag) ? t.tabActive : t.tabInactive
+                                }`}
+                              >
+                                {tag}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <p className={t.muted}>
+                          {ruleEval.validForCandidate
+                            ? 'Rules 1–3 Check: Valid (Primary, 2–4 Working Knowledge, UV Baseline).'
+                            : `Rules Check: ${ruleEval.warnings.join(' ')}`}
+                        </p>
+                      </div>
+                    );
+                  })()}
+                </div>
+
                 <div>
                   <label className="block text-xs font-medium mb-1">Notes</label>
                   <textarea
@@ -1009,6 +1267,97 @@ export function PeopleScreen({
               </select>
             </div>
           </div>
+
+          {isArtGeneralistSeat({ department: newDept, role: newRole }) && (() => {
+            const ruleEval = validateArtCandidateSelection({
+              primary: newPrimarySpecs,
+              support: newSupportSpecs,
+              isSenior: newRole.toLowerCase().includes('senior'),
+            });
+            return (
+              <div className={`p-3 border rounded ${t.surfaceMuted} space-y-2.5 text-xs`}>
+                <p className="font-semibold">
+                  3D Generalist Candidate Application Tags (Rules 1–3)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] mb-1">Legacy Role (Optional)</label>
+                    <input
+                      type="text"
+                      value={newLegacyRole}
+                      onChange={(e) => setNewLegacyRole(e.target.value)}
+                      placeholder="e.g. Environment Artist"
+                      className={`w-full px-2 py-1 rounded ${t.input}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] mb-1">Specialization Focus</label>
+                    <input
+                      type="text"
+                      value={newSpecNotes}
+                      onChange={(e) => setNewSpecNotes(e.target.value)}
+                      placeholder="e.g. Architecture/Kits & Level Art"
+                      className={`w-full px-2 py-1 rounded ${t.input}`}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <p className={`mb-1 ${t.muted}`}>
+                    Rule 1 — Primary Specializations (1–2): {newPrimarySpecs.length} selected
+                  </p>
+                  <div className="flex flex-wrap gap-1">
+                    {ART_SPECIALIZATION_TAGS.map((tag) => (
+                      <button
+                        key={`new-prim-${tag}`}
+                        type="button"
+                        onClick={() => {
+                          setNewPrimarySpecs((prev) =>
+                            prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag],
+                          );
+                          setNewSupportSpecs((prev) => prev.filter((x) => x !== tag));
+                        }}
+                        className={`px-2 py-0.5 rounded text-[11px] cursor-pointer ${
+                          newPrimarySpecs.includes(tag) ? t.tabActive : t.tabInactive
+                        }`}
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className={`mb-1 ${t.muted}`}>
+                    Rule 2 &amp; 3 — Working Knowledge (2–4, incl. UV Mapping): {newSupportSpecs.length} selected
+                  </p>
+                  <div className="flex flex-wrap gap-1">
+                    {ART_SPECIALIZATION_TAGS.map((tag) => (
+                      <button
+                        key={`new-sup-${tag}`}
+                        type="button"
+                        onClick={() => {
+                          setNewSupportSpecs((prev) =>
+                            prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag],
+                          );
+                          setNewPrimarySpecs((prev) => prev.filter((x) => x !== tag));
+                        }}
+                        className={`px-2 py-0.5 rounded text-[11px] cursor-pointer ${
+                          newSupportSpecs.includes(tag) ? t.tabActive : t.tabInactive
+                        }`}
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className={t.muted}>
+                  {ruleEval.validForCandidate
+                    ? 'Candidate Screening: PASS (Rules 1, 2 & 3 satisfied).'
+                    : `Candidate Screening: ${ruleEval.warnings.join(' ')}`}
+                </p>
+              </div>
+            );
+          })()}
+
           {formError && <p className="text-xs font-medium underline">{formError}</p>}
           <div className="flex justify-end gap-2">
             <button

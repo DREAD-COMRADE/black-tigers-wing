@@ -13,6 +13,8 @@ export const DEPT_CODES: Record<string, string> = {
 };
 
 export const ROLE_CODES: Record<string, string> = {
+  'Senior 3D Generalist': 'SGE',
+  '3D Generalist': 'TDG',
   'Environment Artist': 'EVA',
   'Game Director': 'GDR',
   'Game Designer': 'GDS',

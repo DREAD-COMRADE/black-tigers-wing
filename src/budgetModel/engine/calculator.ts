@@ -683,14 +683,14 @@ export function runBudgetModel(assumptions: BudgetAssumptions): BudgetModelResul
     { id: 6, label: 'Monthly gross payroll (Year 1)', expected: '6,65,000', actual: y1MonthlyGrossTotal.toLocaleString('en-IN'), passed: y1MonthlyGrossTotal === 665000 },
     { id: 7, label: 'Annual gross payroll (Year 1)', expected: '79,80,000', actual: y1AnnualGrossTotal.toLocaleString('en-IN'), passed: y1AnnualGrossTotal === 7980000 },
     { id: 8, label: 'Employer on-cost per role (Director 6,905 & Level 3,922)', expected: '6,905 & 3,922', actual: `${y1Roles[0]?.employerOnCostRounded} & ${y1Roles[10]?.employerOnCostRounded}`, passed: y1Roles[0]?.employerOnCostRounded === 6905 && y1Roles[10]?.employerOnCostRounded === 3922 },
-    { id: 9, label: 'Monthly employer on-cost total', expected: '66,372 (±10)', actual: y1MonthlyOnCostTotal.toLocaleString('en-IN'), passed: Math.abs(y1MonthlyOnCostTotal - 66372) <= 10 },
-    { id: 10, label: 'Annual CTC total (Year 1)', expected: '87,76,464 (±100)', actual: y1AnnualCtcTotal.toLocaleString('en-IN'), passed: Math.abs(y1AnnualCtcTotal - 8776464) <= 100 },
+    { id: 9, label: 'Monthly employer on-cost total', expected: '68,322 (±10)', actual: y1MonthlyOnCostTotal.toLocaleString('en-IN'), passed: Math.abs(y1MonthlyOnCostTotal - 68322) <= 10 },
+    { id: 10, label: 'Annual CTC total (Year 1)', expected: '87,99,864 (±100)', actual: y1AnnualCtcTotal.toLocaleString('en-IN'), passed: Math.abs(y1AnnualCtcTotal - 8799864) <= 100 },
     { id: 11, label: 'Retention & milestone bonus pools', expected: '3,39,000 each', actual: `${y1RetentionBonus.toLocaleString('en-IN')} / ${y1MilestoneBonus.toLocaleString('en-IN')}`, passed: y1RetentionBonus === 339000 && y1MilestoneBonus === 339000 },
-    { id: 12, label: 'Year-1 total people cost', expected: '95,91,909 (±1,000)', actual: y1TotalPeopleCost.toLocaleString('en-IN'), passed: Math.abs(y1TotalPeopleCost - 9591909) <= 1000 },
+    { id: 12, label: 'Year-1 total people cost', expected: '95,62,830 (±1,000)', actual: y1TotalPeopleCost.toLocaleString('en-IN'), passed: Math.abs(y1TotalPeopleCost - 9562830) <= 1000 },
     { id: 13, label: 'Year-2 gross payroll at +9%', expected: '86,98,200', actual: y2Gross.toLocaleString('en-IN'), passed: y2Gross === 8698200 },
     { id: 14, label: 'Year 3 / 4 / 5 baseline gross (+8/7/7%)', expected: '93.9L / 100.5L / 107.6L (±5k)', actual: `${(y3Gross / 1e5).toFixed(2)}L / ${(y4Gross / 1e5).toFixed(2)}L / ${(y5Gross / 1e5).toFixed(2)}L`, passed: Math.abs(y3Gross - 9394056) <= 5000 && Math.abs(y4Gross - 10051640) <= 5000 && Math.abs(y5Gross - 10755255) <= 5000 },
     { id: 15, label: 'Flat-15% scenario gross, Year 5', expected: '≈ 139.6L', actual: `${(y5Flat15Gross / 1e5).toFixed(1)}L`, passed: Math.abs(y5Flat15Gross - 13957069) <= 50000 },
-    { id: 16, label: 'Roles eligible for statutory bonus (basic <= 21,000)', expected: '8', actual: String(y1StatutoryEligibleCount), passed: y1StatutoryEligibleCount === 8 },
+    { id: 16, label: 'Roles eligible for statutory bonus (basic <= 21,000)', expected: '5', actual: String(y1StatutoryEligibleCount), passed: y1StatutoryEligibleCount === 5 },
     { id: 17, label: 'NAS usable capacity (4x 8TB RAID 5)', expected: '24 TB', actual: '24 TB', passed: manifestLines.find((l) => l.lineNo === 35)?.qty === 4 },
   ];
 

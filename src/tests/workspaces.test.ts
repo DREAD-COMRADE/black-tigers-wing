@@ -139,17 +139,17 @@ describe('IDs and drafts', () => {
     const main = new StudioDatabase(MAIN_DB);
     const oldBackup = await main.exportBackup();
 
-    // Update directory & issue ID to Environment Artist (EVA)
-    const artist = (await main.listPeople()).find((p) => p.role === 'Environment Artist')!;
+    // Update directory & issue ID to 3D Generalist (TDG)
+    const artist = (await main.listPeople()).find((p) => p.role === '3D Generalist')!;
     await main.updatePerson(artist.id, { joinDate: '2026-12-01' });
 
     const { code: issued1 } = await main.issueOfficialEmployeeId(artist.id, '2026-12-14');
-    expect(issued1).toBe('BT-26-ART-EVA-001');
+    expect(issued1).toBe('BT-26-ART-TDG-001');
     expect((await main.getSettings()).lastEmployeeSequence).toBe(1);
 
     // Manual edit of employeeCode is blocked
     await expect(
-      main.updatePerson(artist.id, { employeeCode: 'BT-26-ART-EVA-999' }),
+      main.updatePerson(artist.id, { employeeCode: 'BT-26-ART-TDG-999' }),
     ).rejects.toThrow(/cannot be typed or edited by hand/i);
 
     // Duplicate employeeCode is blocked on createPerson
@@ -157,7 +157,7 @@ describe('IDs and drafts', () => {
       main.createPerson({
         employeeCode: issued1,
         name: 'Clone',
-        role: 'Environment Artist',
+        role: '3D Generalist',
         department: 'Art',
         joinDate: '2026-12-01',
         exitDate: null,
@@ -174,7 +174,7 @@ describe('IDs and drafts', () => {
     const plannedSeat = await main.createPerson({
       employeeCode: 'SEAT-PLAN-01',
       name: 'Future Artist',
-      role: 'Environment Artist',
+      role: '3D Generalist',
       department: 'Art',
       joinDate: '2027-02-01',
       exitDate: null,
@@ -202,13 +202,13 @@ describe('IDs and drafts', () => {
     expect((await main.getSettings()).lastEmployeeSequence).toBe(1);
 
     const artistAfterRestore = (await main.listPeople()).find(
-      (p) => p.role === 'Environment Artist',
+      (p) => p.role === '3D Generalist',
     )!;
     const { code: issued2 } = await main.issueOfficialEmployeeId(
       artistAfterRestore.id,
       '2026-12-14',
     );
-    expect(issued2).toBe('BT-26-ART-EVA-002');
+    expect(issued2).toBe('BT-26-ART-TDG-002');
   });
 
   it('migrates legacy settings records missing employeeDirectory or lastEmployeeSequence without crashing', async () => {
@@ -222,6 +222,8 @@ describe('IDs and drafts', () => {
     const gateway = new StudioDatabase(MAIN_DB);
     const migrated = await gateway.getSettings();
     expect(migrated.employeeDirectory.departments.Art).toBe('ART');
+    expect(migrated.employeeDirectory.roles['3D Generalist']).toBe('TDG');
+    expect(migrated.employeeDirectory.roles['Senior 3D Generalist']).toBe('SGE');
     expect(migrated.employeeDirectory.roles['Environment Artist']).toBe('EVA');
     expect(migrated.lastEmployeeSequence).toBe(0);
   });

@@ -75,9 +75,9 @@ describe('Chennai Game Studio 5-Year Budget Spec (Section 11 Checks & Engine)', 
     expect(prudent.annuals[0]!.hardwareCapexAndReserve).toBe(6860887);
     expect(prudent.annuals[1]!.hardwareCapexAndReserve).toBeGreaterThan(270000);
 
-    // Statutory bonus basis toggle (₹7,000 ceiling -> ~₹0.56L vs ₹1,37,445)
+    // Statutory bonus basis toggle (5 eligible roles * ₹7,000 ceiling -> ₹34,985 vs ₹84,966)
     const ceilingBonus = runBudgetModel({ ...base, statutoryBonusBasis: 'statutory_ceiling' });
-    expect(ceilingBonus.y1StatutoryBonus).toBe(55976);
+    expect(ceilingBonus.y1StatutoryBonus).toBe(34985);
 
     // Director step-up from Month 13
     const stepUp = runBudgetModel({

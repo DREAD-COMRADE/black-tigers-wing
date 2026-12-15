@@ -49,8 +49,11 @@ import {
 } from '../calculations/payroll';
 import { createBaselineHardwareCartItems, createSeedData } from './seedData';
 import { MAIN_DB, PUSH_TABLES, activeDbName, listDrafts, saveDrafts, type Draft } from './workspaces';
+import { REBALANCED_ART_BY_PERSON_ID } from '../utils/artSpecializations';
 import {
+  DEPT_CODES,
   ID_PATTERN,
+  ROLE_CODES,
   createDefaultEmployeeDirectory,
   extractSequenceNumber,
   isEligibleForOfficialId,
@@ -58,6 +61,8 @@ import {
   nextEmployeeId,
 } from '../utils/employeeId';
 import { DEFAULT_PERFORMANCE_TIERS, createDefaultPlanExtras } from '../utils/studioPlan';
+
+const CURRENT_SPEC_VERSION = '2026-12-15-art-3dgen';
 
 export class StudioDexieDB extends Dexie {
   people!: Table<Person, string>;
@@ -142,7 +147,7 @@ export class StudioDatabase {
       this.initialized = true;
     } else {
       this.initialized = true;
-      const isUpToDateSpec = existingSettings.planExtras?.specVersion === '2026-12-14-v2';
+      const isUpToDateSpec = existingSettings.planExtras?.specVersion === CURRENT_SPEC_VERSION;
 
       if (!isUpToDateSpec) {
         const [incCount, expCount, slipCount, scCount, bonCount, existingPeople] =
@@ -172,6 +177,27 @@ export class StudioDatabase {
           );
           await this.seedBaseline(preservedSeq);
           return;
+        }
+
+        // Safely backfill 9-tag 3D Generalist specializations on existing active workspaces
+        const peopleToUpdate: Person[] = [];
+        for (const p of existingPeople) {
+          const artSeat = REBALANCED_ART_BY_PERSON_ID.get(p.id);
+          if (!artSeat) continue;
+          if (!p.primarySpecializations || p.primarySpecializations.length === 0) {
+            const hasLegacyTitle = p.role === artSeat.legacyRole;
+            peopleToUpdate.push({
+              ...p,
+              legacyRole: p.legacyRole ?? artSeat.legacyRole,
+              role: hasLegacyTitle && slipCount === 0 ? artSeat.unifiedRole : p.role,
+              primarySpecializations: [...artSeat.primarySpecializations],
+              supportSpecializations: [...artSeat.supportSpecializations],
+              specializationNotes: p.specializationNotes ?? artSeat.specializationNotes,
+            });
+          }
+        }
+        if (peopleToUpdate.length > 0) {
+          await this.db.people.bulkPut(peopleToUpdate);
         }
       }
 
@@ -391,23 +417,34 @@ export class StudioDatabase {
       meritPoolPercent: basePlan.meritPoolPercent ?? 9,
       performanceTiers: basePlan.performanceTiers ?? DEFAULT_PERFORMANCE_TIERS,
       hardwareCartAllocatedBudget: basePlan.hardwareCartAllocatedBudget ?? 582193800,
-      specVersion: basePlan.specVersion ?? '2026-12-14-v2',
+      specVersion: CURRENT_SPEC_VERSION,
+    };
+
+    const existingDir = s.employeeDirectory ?? createDefaultEmployeeDirectory();
+    const mergedDirectory = {
+      departments: { ...DEPT_CODES, ...existingDir.departments },
+      roles: { ...ROLE_CODES, ...existingDir.roles },
     };
 
     const normalized = studioSettingsSchema.parse({
       ...s,
       lastEmployeeSequence: s.lastEmployeeSequence ?? 0,
-      employeeDirectory: s.employeeDirectory ?? createDefaultEmployeeDirectory(),
+      employeeDirectory: mergedDirectory,
       planExtras: mergedPlan,
     });
 
+    const missingNewRoles = Object.keys(ROLE_CODES).some(
+      (role) => !s.employeeDirectory?.roles?.[role],
+    );
+
     if (
       !s.employeeDirectory ||
+      missingNewRoles ||
       s.lastEmployeeSequence === undefined ||
       !s.planExtras ||
       s.planExtras.meritPoolPercent === undefined ||
       s.planExtras.hardwareCartAllocatedBudget === undefined ||
-      !s.planExtras.specVersion
+      s.planExtras.specVersion !== CURRENT_SPEC_VERSION
     ) {
       await this.db.settings.put(normalized);
     }

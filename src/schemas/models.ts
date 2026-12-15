@@ -41,6 +41,10 @@ export const personSchema = z.object({
   pcAsset: z.string().nullable(),
   retentionPercent: z.number().min(0).max(50).optional(),
   healthInsuranceAnnual: paiseSchema.optional(),
+  legacyRole: z.string().optional(),
+  primarySpecializations: z.array(z.string()).optional(),
+  supportSpecializations: z.array(z.string()).optional(),
+  specializationNotes: z.string().optional(),
 });
 
 export const salaryChangeSchema = z.object({

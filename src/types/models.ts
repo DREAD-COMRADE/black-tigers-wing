@@ -37,6 +37,10 @@ export interface Person extends BaseRecord {
   pcAsset: string | null;
   retentionPercent?: number;
   healthInsuranceAnnual?: Paise;
+  legacyRole?: string;
+  primarySpecializations?: string[];
+  supportSpecializations?: string[];
+  specializationNotes?: string;
 }
 
 export type SalaryChangeStatus = 'proposed' | 'approved' | 'rejected';

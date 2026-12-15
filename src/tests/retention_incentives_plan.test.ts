@@ -61,8 +61,8 @@ describe('Retention holdback, milestone incentives & 5-year studio plan', () => 
     });
     expect(teamPreview.summary.earnedGross).toBe(inrToPaise(665000));
     expect(teamPreview.summary.retentionHoldback).toBe(inrToPaise(28250)); // 5% of ₹5,65,000 non-director gross
-    expect(teamPreview.summary.employeePF).toBe(inrToPaise(31500));
-    expect(teamPreview.summary.net).toBe(inrToPaise(633500 - 28250));
+    expect(teamPreview.summary.employeePF).toBe(inrToPaise(33300));
+    expect(teamPreview.summary.net).toBe(inrToPaise(631700 - 28250));
   });
 
   it('tracks 12-month completion lump sum vs forfeiture on early exit', async () => {
@@ -147,7 +147,7 @@ describe('Retention holdback, milestone incentives & 5-year studio plan', () => 
 
     const y1 = compPlan.years[0]!;
     expect(y1.grossAnnual).toBe(inrToPaise(7980000));
-    expect(y1.employerPfAnnual).toBe(inrToPaise(409500));
+    expect(y1.employerPfAnnual).toBe(inrToPaise(432900));
     expect(y1.healthInsuranceAnnual).toBe(inrToPaise(195000));
     expect(y1.retentionHeldAnnual).toBe(inrToPaise(339000));
 
