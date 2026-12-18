@@ -53,8 +53,10 @@ export function getThemeTokens(dark: boolean): ThemeTokens {
       tabInactive: `bg-transparent text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/60 border border-zinc-800 ${buttonMotion} ${focusRing}`,
       input:
         'bg-zinc-950/90 border border-zinc-700/90 text-zinc-100 placeholder-zinc-500 rounded-lg transition-colors focus:outline-none focus:border-zinc-300 focus:ring-2 focus:ring-zinc-400/25',
-      badge: 'bg-zinc-800/80 text-zinc-300 border border-zinc-700 rounded-md font-medium',
-      badgeStrong: 'bg-zinc-700 text-zinc-100 border border-zinc-500 rounded-md font-medium',
+      badge:
+        'inline-flex items-center whitespace-nowrap leading-tight bg-zinc-800/80 text-zinc-300 border border-zinc-700 rounded-md font-medium',
+      badgeStrong:
+        'inline-flex items-center whitespace-nowrap leading-tight bg-zinc-700 text-zinc-100 border border-zinc-500 rounded-md font-medium',
       tableHeader:
         'border-b border-zinc-800 bg-zinc-950/40 text-[11px] uppercase tracking-wider font-medium text-zinc-400',
       chartGrid: '#27272a',
@@ -83,8 +85,10 @@ export function getThemeTokens(dark: boolean): ThemeTokens {
     tabInactive: `bg-transparent text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 border border-zinc-200 ${buttonMotion} ${focusRing}`,
     input:
       'bg-white border border-zinc-300 text-zinc-950 placeholder-zinc-400 rounded-lg transition-colors focus:outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/15',
-    badge: 'bg-zinc-100 text-zinc-700 border border-zinc-300 rounded-md font-medium',
-    badgeStrong: 'bg-zinc-200 text-zinc-950 border border-zinc-400 rounded-md font-medium',
+    badge:
+      'inline-flex items-center whitespace-nowrap leading-tight bg-zinc-100 text-zinc-700 border border-zinc-300 rounded-md font-medium',
+    badgeStrong:
+      'inline-flex items-center whitespace-nowrap leading-tight bg-zinc-200 text-zinc-950 border border-zinc-400 rounded-md font-medium',
     tableHeader:
       'border-b border-zinc-200 bg-zinc-50/80 text-[11px] uppercase tracking-wider font-medium text-zinc-600',
     chartGrid: '#e4e4e7',

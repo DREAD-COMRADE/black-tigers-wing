@@ -600,7 +600,7 @@ export function HardwareCartPanel({
                     </span>
                   )}
                 </td>
-                <td className="py-2.5 px-3">
+                <td className="py-2.5 px-3 whitespace-nowrap">
                   <span className={`px-2 py-0.5 rounded ${t.badge}`}>
                     {STATUS_LABELS[item.status]}
                   </span>
