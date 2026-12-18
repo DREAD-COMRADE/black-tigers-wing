@@ -130,7 +130,7 @@ describe('IDs and drafts', () => {
     const updatedLead = (await work.listPeople()).find((p) => p.id === 'per_02')!;
     expect(updatedLead.notes).toBe('AI updated note');
     expect(updatedLead.monthlyGross).toBe(inrToPaise(90000));
-    expect((await work.getSettings()).studioName).toBe('Dread Comrade Studios');
+    expect((await work.getSettings()).studioName).toBe('Black Tigers Wing');
     expect((await work.listPayrollRuns())).toHaveLength(1);
     expect((await work.listPayslips())).toHaveLength(13);
   });

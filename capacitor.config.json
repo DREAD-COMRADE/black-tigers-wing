@@ -1,11 +1,11 @@
 {
   "appId": "com.dreadcomrade.studiocontrol",
-  "appName": "DCS Studio Control",
+  "appName": "Black Tigers Wing",
   "webDir": "dist",
   "server": {
     "androidScheme": "https"
   },
   "android": {
-    "backgroundColor": "#09090b"
+    "backgroundColor": "#000000"
   }
 }

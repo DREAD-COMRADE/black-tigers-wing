@@ -166,7 +166,7 @@ export function SettingsScreen({
       parsedBudgets[cat] = inrToPaise(Number(budgets[cat] || 0));
     }
     await studioDb.updateSettings({
-      studioName: studioName.trim() || 'Dread Comrade Studios',
+      studioName: studioName.trim() || 'Black Tigers Wing',
       payDay: Number(payDay || 0),
       categoryBudgets: parsedBudgets,
     });

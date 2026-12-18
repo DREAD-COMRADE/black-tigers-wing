@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://dread-comrade.github.io/black-tigers-wing/sitemap.xml

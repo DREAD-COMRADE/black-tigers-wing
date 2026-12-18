@@ -1,13 +1,13 @@
 {
-  "name": "Dread Comrade Studios — Studio Control System",
-  "short_name": "DCS Control",
-  "description": "Local-first studio finance, payroll, hardware cart, retention, and 5-year budget control system.",
+  "name": "Black Tigers Wing — கரும்புலிகள் பிரிவு",
+  "short_name": "Black Tigers Wing",
+  "description": "Black Tigers Wing (கரும்புலிகள் பிரிவு) — Password-protected studio control portal.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#09090b",
-  "theme_color": "#09090b",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "categories": ["finance", "business", "productivity"],
   "icons": [
     {

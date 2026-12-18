@@ -43,12 +43,18 @@ export const DEFAULT_CATEGORIES = [
   'Other',
 ];
 
+export const DEFAULT_STUDIO_NAME = 'Black Tigers Wing';
+export const STUDIO_TAMIL_NAME = 'கரும்புலிகள் பிரிவு';
+// SHA-256 of "dcs-lock:karum puli wing@1" matching hashPasscode()
+export const DEFAULT_STUDIO_PASSCODE_HASH =
+  '7e3561d4f77bf452a5d599aa7fe4db0f874f0968ef72a5d27e543fca09c09142';
+
 export function createDefaultSettings(): StudioSettings {
   return {
     id: 'default',
-    studioName: 'Dread Comrade Studios',
+    studioName: DEFAULT_STUDIO_NAME,
     payDay: 0, // 0 = last working day of month
-    passcodeHash: null,
+    passcodeHash: DEFAULT_STUDIO_PASSCODE_HASH,
     lastBackupAt: null,
     rates: DEFAULT_TAX_RATES,
     rateHistory: [DEFAULT_TAX_RATES],

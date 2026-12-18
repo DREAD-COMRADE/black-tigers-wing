@@ -48,7 +48,12 @@ import {
   isPayrollLocked,
   resolveEffectiveGrossForMonth,
 } from '../calculations/payroll';
-import { createBaselineHardwareCartItems, createSeedData } from './seedData';
+import {
+  DEFAULT_STUDIO_NAME,
+  DEFAULT_STUDIO_PASSCODE_HASH,
+  createBaselineHardwareCartItems,
+  createSeedData,
+} from './seedData';
 import { MAIN_DB, PUSH_TABLES, activeDbName, listDrafts, saveDrafts, type Draft } from './workspaces';
 import { REBALANCED_ART_BY_PERSON_ID } from '../utils/artSpecializations';
 import {
@@ -63,7 +68,7 @@ import {
 } from '../utils/employeeId';
 import { DEFAULT_PERFORMANCE_TIERS, createDefaultPlanExtras } from '../utils/studioPlan';
 
-const CURRENT_SPEC_VERSION = '2026-12-18-director-label';
+const CURRENT_SPEC_VERSION = '2026-12-18-black-tigers-wing';
 
 const REBALANCED_GROSS_UPGRADE_INR: Record<
   string,
@@ -465,8 +470,17 @@ export class StudioDatabase {
       roles: { ...ROLE_CODES, ...existingDir.roles },
     };
 
+    const migratedStudioName =
+      s.studioName === 'Dread Comrade Studios' ? DEFAULT_STUDIO_NAME : s.studioName;
+    const migratedPasscodeHash =
+      s.passcodeHash === null && s.planExtras?.specVersion !== CURRENT_SPEC_VERSION
+        ? DEFAULT_STUDIO_PASSCODE_HASH
+        : s.passcodeHash;
+
     const normalized = studioSettingsSchema.parse({
       ...s,
+      studioName: migratedStudioName,
+      passcodeHash: migratedPasscodeHash,
       lastEmployeeSequence: s.lastEmployeeSequence ?? 0,
       employeeDirectory: mergedDirectory,
       planExtras: mergedPlan,
@@ -477,6 +491,8 @@ export class StudioDatabase {
     );
 
     if (
+      migratedStudioName !== s.studioName ||
+      migratedPasscodeHash !== s.passcodeHash ||
       !s.employeeDirectory ||
       missingNewRoles ||
       s.lastEmployeeSequence === undefined ||

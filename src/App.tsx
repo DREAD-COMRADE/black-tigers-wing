@@ -26,6 +26,7 @@ import { PasscodeLock } from './components/PasscodeLock';
 import { QuickAddModal, type QuickAddKind } from './components/QuickAddModal';
 import { getThemeTokens, ThemeContext } from './components/ThemeContext';
 import { DashboardSkeleton } from './components/ui/Skeleton';
+import { DEFAULT_STUDIO_NAME, STUDIO_TAMIL_NAME } from './db/seedData';
 import { studioDb } from './db/studioDb';
 import { MAIN_DB, activeDbName, listDrafts, switchTo } from './db/workspaces';
 import { AnalyticsScreen } from './screens/AnalyticsScreen';
@@ -124,6 +125,8 @@ interface AppDataState {
   changeLogs: ChangeLog[];
 }
 
+const UNLOCK_STORAGE_KEY = 'btw.unlocked.hash';
+
 export function App() {
   const [dark, setDark] = useState(true);
   const [route, setRoute] = useState<NavRoute>(() => loadSavedRoute());
@@ -133,6 +136,7 @@ export function App() {
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
+  const [splashDone, setSplashDone] = useState(false);
   const addMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [data, setData] = useState<AppDataState>({
@@ -244,6 +248,15 @@ export function App() {
         studioDb.listChangeLogs(200),
       ]);
 
+      if (
+        settings.passcodeHash &&
+        typeof sessionStorage !== 'undefined' &&
+        sessionStorage.getItem(UNLOCK_STORAGE_KEY) === settings.passcodeHash
+      ) {
+        setUnlocked(true);
+        setSplashDone(true);
+      }
+
       setData({
         loading: false,
         error: null,
@@ -338,13 +351,72 @@ export function App() {
   const currentSection = useMemo(() => getSection(route.section), [route.section]);
   const activeDraft = activeDbName() !== MAIN_DB ? listDrafts().find((d) => d.id === activeDbName()) : null;
 
+  const lockNow = useCallback(() => {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(UNLOCK_STORAGE_KEY);
+    }
+    setSplashDone(true);
+    setUnlocked(false);
+    notify.info('Studio locked');
+  }, []);
+
+  const toaster = (
+    <Toaster
+      position="bottom-right"
+      theme={dark ? 'dark' : 'light'}
+      closeButton
+      toastOptions={{
+        style: {
+          background: dark ? '#18181b' : '#ffffff',
+          color: dark ? '#f4f4f5' : '#09090b',
+          border: `1px solid ${dark ? '#3f3f46' : '#e4e4e7'}`,
+          borderRadius: '10px',
+          fontSize: '12px',
+        },
+      }}
+    />
+  );
+
+  if (data.loading) {
+    return (
+      <ThemeContext.Provider value={tokens}>
+        {toaster}
+        <div className="min-h-screen bg-black text-zinc-100 flex flex-col items-center justify-center p-6">
+          <div className="flex flex-col items-center text-center space-y-4">
+            <img
+              src="./splash-black-tigers.png"
+              alt={`${DEFAULT_STUDIO_NAME} (${STUDIO_TAMIL_NAME})`}
+              className="w-[72vw] max-w-sm max-h-[46vh] object-contain"
+            />
+            <div className="space-y-1">
+              <p className="text-lg font-semibold tracking-[0.16em] uppercase text-zinc-100">
+                {DEFAULT_STUDIO_NAME}
+              </p>
+              <p className="text-sm text-zinc-400">{STUDIO_TAMIL_NAME}</p>
+            </div>
+          </div>
+        </div>
+      </ThemeContext.Provider>
+    );
+  }
+
   if (data.settings?.passcodeHash && !unlocked) {
     return (
       <ThemeContext.Provider value={tokens}>
+        {toaster}
         <PasscodeLock
           studioName={data.settings.studioName}
+          tamilName={STUDIO_TAMIL_NAME}
           passcodeHash={data.settings.passcodeHash}
-          onUnlock={() => setUnlocked(true)}
+          showSplash={!splashDone}
+          onSplashComplete={() => setSplashDone(true)}
+          onUnlock={() => {
+            if (typeof sessionStorage !== 'undefined' && data.settings?.passcodeHash) {
+              sessionStorage.setItem(UNLOCK_STORAGE_KEY, data.settings.passcodeHash);
+            }
+            setSplashDone(true);
+            setUnlocked(true);
+          }}
         />
       </ThemeContext.Provider>
     );
@@ -352,20 +424,7 @@ export function App() {
 
   return (
     <ThemeContext.Provider value={tokens}>
-      <Toaster
-        position="bottom-right"
-        theme={dark ? 'dark' : 'light'}
-        closeButton
-        toastOptions={{
-          style: {
-            background: dark ? '#18181b' : '#ffffff',
-            color: dark ? '#f4f4f5' : '#09090b',
-            border: `1px solid ${dark ? '#3f3f46' : '#e4e4e7'}`,
-            borderRadius: '10px',
-            fontSize: '12px',
-          },
-        }}
-      />
+      {toaster}
       <div className={`min-h-screen flex overflow-x-hidden ${tokens.page} transition-colors`}>
         {/* Mobile drawer backdrop */}
         {mobileNavOpen && (
@@ -383,18 +442,16 @@ export function App() {
         >
           <div className={`px-4 py-4 border-b ${tokens.border} flex items-center justify-between gap-2`}>
             <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className={`h-8 w-8 rounded-lg flex items-center justify-center text-xs font-bold tracking-tight shrink-0 ${
-                  dark ? 'bg-zinc-100 text-zinc-950' : 'bg-zinc-950 text-white'
-                }`}
-              >
-                DCS
-              </div>
+              <img
+                src="./splash-black-tigers.png"
+                alt={data.settings?.studioName ?? DEFAULT_STUDIO_NAME}
+                className="h-9 w-9 rounded-lg object-cover bg-black border border-zinc-800 shrink-0"
+              />
               <div className="min-w-0">
-                <p className={`text-[10px] uppercase tracking-widest truncate ${tokens.muted}`}>
-                  {data.settings?.studioName ?? 'Dread Comrade Studios'}
+                <p className="text-xs font-semibold tracking-tight truncate">
+                  {data.settings?.studioName ?? DEFAULT_STUDIO_NAME}
                 </p>
-                <p className="text-sm font-semibold tracking-tight">Studio Control</p>
+                <p className={`text-[11px] truncate ${tokens.muted}`}>{STUDIO_TAMIL_NAME}</p>
               </div>
             </div>
             <button
@@ -585,7 +642,7 @@ export function App() {
               {data.settings?.passcodeHash && (
                 <button
                   type="button"
-                  onClick={() => setUnlocked(false)}
+                  onClick={lockNow}
                   className={`px-2.5 py-1.5 text-xs ${tokens.btnSecondary} cursor-pointer`}
                 >
                   <Lock className="w-3.5 h-3.5" />
@@ -828,7 +885,7 @@ export function App() {
                     settings={data.settings}
                     changeLogs={data.changeLogs}
                     onRefresh={refresh}
-                    onLockNow={() => setUnlocked(false)}
+                    onLockNow={lockNow}
                   />
                 )}
               </ErrorBoundary>

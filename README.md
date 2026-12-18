@@ -1,10 +1,10 @@
-# Dread Comrade Studios — Studio Control System
+# Black Tigers Wing (கரும்புலிகள் பிரிவு) — Studio Control Portal
 
-Local-first studio finance, payroll, hardware cart, retention, and 5-year budget control system.
+Password-protected studio operations, finance, payroll, hardware cart, retention, and 5-year budget control portal.
 
-- **Web App (Click to Launch):** https://dread-comrade.github.io/studio-control-system/
-- **Android App (Direct APK Download):** https://github.com/DREAD-COMRADE/studio-control-system/releases/download/android-latest/dread-comrade-studio-control.apk
-- **Android / iOS Instant Install (PWA):** Open the Web App link in Chrome on Android and tap **Install app / Add to Home Screen** (runs standalone & offline with local IndexedDB storage).
+- **Website (Click to Launch):** https://dread-comrade.github.io/black-tigers-wing/
+- **Android App (Direct APK Download):** https://github.com/DREAD-COMRADE/black-tigers-wing/releases/download/android-latest/black-tigers-wing.apk
+- **Android / iOS Instant Install (PWA):** Open the Website link in Chrome on Android and tap **Install app / Add to Home Screen** (runs standalone & offline with local IndexedDB storage).
 
 ## Run Locally
 

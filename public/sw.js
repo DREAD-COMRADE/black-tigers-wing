@@ -7,6 +7,7 @@ self.addEventListener('install', (event) => {
       .then((cache) =>
         cache.addAll([
           './manifest.webmanifest',
+          './splash-black-tigers.png',
           './icons/icon-192.png',
           './icons/icon-512.png',
         ]),
