@@ -124,7 +124,7 @@ export function ArtGeneralistMatrixPanel({
               Replaces siloed legacy art titles with T-shaped 3D Generalists. Click any artist to edit salaries or 9-tag specializations.
             </p>
           </div>
-          <span className={`px-2 py-0.5 text-xs rounded ${coverage.gatePassed ? t.badgeStrong : t.badge}`}>
+          <span className={`px-2 py-0.5 text-xs ${coverage.gatePassed ? t.badgeSuccess : t.badgeWarning}`}>
             {coverage.gatePassed ? 'GATE PASSED' : 'NEEDS REVIEW'}
           </span>
         </div>
@@ -308,11 +308,11 @@ export function ArtGeneralistMatrixPanel({
                     return (
                       <td key={p.id} className="py-2 px-2 text-center">
                         {isPrim ? (
-                          <span className={`px-1.5 py-0.5 text-[11px] rounded ${t.badgeStrong}`}>
+                          <span className={`px-1.5 py-0.5 text-[11px] ${t.badgeBrand}`}>
                             Primary
                           </span>
                         ) : isSup ? (
-                          <span className={`px-1.5 py-0.5 text-[11px] rounded ${t.badge}`}>
+                          <span className={`px-1.5 py-0.5 text-[11px] ${t.badgeInfo}`}>
                             Support
                           </span>
                         ) : (
@@ -323,8 +323,8 @@ export function ArtGeneralistMatrixPanel({
                   })}
                   <td className="py-2 pl-3 whitespace-nowrap">
                     <span
-                      className={`px-2 py-0.5 text-[11px] rounded ${
-                        row.status === 'covered' ? t.badgeStrong : t.badge
+                      className={`px-2 py-0.5 text-[11px] ${
+                        row.status === 'covered' ? t.badgeSuccess : t.badgeDanger
                       }`}
                     >
                       {row.status === 'covered' ? 'PASS' : 'GAP'} · {row.statusLabel}

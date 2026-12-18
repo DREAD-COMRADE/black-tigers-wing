@@ -316,7 +316,7 @@ export function PeopleScreen({
           {r.primarySpecializations && r.primarySpecializations.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-1">
               {r.primarySpecializations.map((tag) => (
-                <span key={tag} className={`px-1.5 py-0.5 text-[10px] rounded ${t.badgeStrong}`}>
+                <span key={tag} className={`px-1.5 py-0.5 text-[10px] ${t.badgeBrand}`}>
                   {tag}
                 </span>
               ))}
@@ -339,7 +339,17 @@ export function PeopleScreen({
       sortValue: (r) => r.status,
       csvValue: (r) => r.status,
       render: (r) => (
-        <span className={`px-2 py-0.5 text-xs rounded ${t.badge}`}>{r.status}</span>
+        <span
+          className={`px-2 py-0.5 text-xs ${
+            r.status === 'active'
+              ? t.badgeSuccess
+              : r.status === 'exited'
+                ? t.badgeDanger
+                : t.badgeWarning
+          }`}
+        >
+          {r.status}
+        </span>
       ),
     },
     {

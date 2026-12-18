@@ -232,7 +232,9 @@ export function FundingPlanScreen({
         </div>
         <div className={t.card}>
           <p className={`text-xs uppercase tracking-wider ${t.muted}`}>Total Received</p>
-          <p className="text-2xl font-semibold font-mono mt-1">{formatINRCompact(totalReceived)}</p>
+          <p className={`text-2xl font-semibold font-mono mt-1 ${totalReceived > 0 ? t.textSuccess : ''}`}>
+            {formatINRCompact(totalReceived)}
+          </p>
           {Math.abs(totalReceived) >= 10_000_000 ? (
             <p className={`text-xs ${t.muted}`}>{formatINR(totalReceived)}</p>
           ) : (
@@ -258,7 +260,15 @@ export function FundingPlanScreen({
                 <div>
                   <h3 className="text-base font-semibold">{stage.name}</h3>
                   {pdfAlloc && <p className={`text-[11px] ${t.muted}`}>{pdfAlloc.window}</p>}
-                  <span className={`inline-block mt-1 px-2 py-0.5 text-xs rounded ${t.badge}`}>
+                  <span
+                    className={`mt-1 px-2 py-0.5 text-xs ${
+                      stage.status === 'active'
+                        ? t.badgeSuccess
+                        : stage.status === 'completed'
+                          ? t.badgeInfo
+                          : t.badgeWarning
+                    }`}
+                  >
                     {stage.status}
                   </span>
                 </div>

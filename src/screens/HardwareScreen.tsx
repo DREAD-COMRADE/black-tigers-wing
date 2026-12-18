@@ -379,8 +379,14 @@ export function HardwareScreen({
       csvValue: (r) => r.status,
       render: (r) => (
         <span
-          className={`px-2 py-0.5 text-xs rounded ${
-            r.status === 'in use' ? t.badgeStrong : t.badge
+          className={`px-2 py-0.5 text-xs ${
+            r.status === 'in use'
+              ? t.badgeSuccess
+              : r.status === 'repair' || r.status === 'retired'
+                ? t.badgeDanger
+                : r.status === 'ordered' || r.status === 'spare'
+                  ? t.badgeInfo
+                  : t.badgeWarning
           }`}
         >
           {r.status}

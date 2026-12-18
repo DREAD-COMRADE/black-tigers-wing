@@ -302,12 +302,18 @@ export function HomeScreen({
             <p className={`text-xs font-medium uppercase tracking-wider ${t.muted}`}>
               1. How Much Money Is Left
             </p>
-            <Wallet className={`w-4 h-4 shrink-0 ${t.muted}`} />
+            <Wallet className={`w-4 h-4 shrink-0 ${t.textSuccess}`} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <p className={`text-xs ${t.muted}`}>Cash in Hand</p>
-              <p className="text-xl font-semibold font-mono mt-0.5">{formatINRCompact(cashInHand)}</p>
+              <p
+                className={`text-xl font-semibold font-mono mt-0.5 ${
+                  cashInHand < 0 ? t.textDanger : cashInHand > 0 ? t.textSuccess : t.text
+                }`}
+              >
+                {formatINRCompact(cashInHand)}
+              </p>
               {showExactCashSublabel && (
                 <p className={`text-[11px] ${t.muted}`}>{formatINR(cashInHand)}</p>
               )}
@@ -317,7 +323,13 @@ export function HomeScreen({
             </div>
             <div>
               <p className={`text-xs ${t.muted}`}>Runway</p>
-              <p className="text-xl font-semibold font-mono mt-0.5">{runway.months} mo</p>
+              <p
+                className={`text-xl font-semibold font-mono mt-0.5 ${
+                  runway.months > 0 && runway.months < 3 ? t.textWarning : t.text
+                }`}
+              >
+                {runway.months} mo
+              </p>
               <p className={`text-[11px] ${t.muted}`}>
                 Burn {formatINRCompact(runway.monthlyBurn)}/mo ({runway.basis === 'actual_3m' ? '3m avg' : 'planned'})
               </p>
@@ -330,7 +342,7 @@ export function HomeScreen({
             <p className={`text-xs font-medium uppercase tracking-wider ${t.muted}`}>
               2. What Is Due Next
             </p>
-            <CalendarClock className={`w-4 h-4 shrink-0 ${t.muted}`} />
+            <CalendarClock className={`w-4 h-4 shrink-0 ${t.textWarning}`} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -340,7 +352,9 @@ export function HomeScreen({
             </div>
             <div>
               <p className={`text-xs ${t.muted}`}>Committed (30d)</p>
-              <p className="text-xl font-semibold font-mono mt-0.5">{formatINRCompact(committed30)}</p>
+              <p className={`text-xl font-semibold font-mono mt-0.5 ${committed30 > 0 ? t.textBrand : t.text}`}>
+                {formatINRCompact(committed30)}
+              </p>
               <p className={`text-[11px] ${t.muted}`}>Pay + statutory + bills</p>
             </div>
           </div>
@@ -351,7 +365,7 @@ export function HomeScreen({
             <p className={`text-xs font-medium uppercase tracking-wider ${t.muted}`}>
               3. Month Activity & Issues
             </p>
-            <Activity className={`w-4 h-4 shrink-0 ${t.muted}`} />
+            <Activity className={`w-4 h-4 shrink-0 ${t.textInfo}`} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -365,7 +379,13 @@ export function HomeScreen({
             </div>
             <div>
               <p className={`text-xs ${t.muted}`}>Open Defects</p>
-              <p className="text-xl font-semibold font-mono mt-0.5">{openDefects.length}</p>
+              <p
+                className={`text-xl font-semibold font-mono mt-0.5 ${
+                  openDefects.length > 0 ? t.textDanger : t.textSuccess
+                }`}
+              >
+                {openDefects.length}
+              </p>
               <p className={`text-[11px] ${t.muted}`}>
                 {openDefects.filter((d) => d.severity === 'blocker').length} blocker(s)
               </p>
@@ -380,7 +400,7 @@ export function HomeScreen({
             <h2 className="text-sm font-semibold">
               Money In vs Out (12-Month Window)
             </h2>
-            <span className={`px-2 py-0.5 text-[11px] ${t.badge}`}>Actual + Planned (₹)</span>
+            <span className={`px-2 py-0.5 text-[11px] ${t.badgeBrand}`}>Actual + Planned (₹)</span>
           </div>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -405,8 +425,8 @@ export function HomeScreen({
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="In" name="Money In" fill={t.chartPrimary} isAnimationActive={false} radius={[3, 3, 0, 0]} />
-                <Bar dataKey="Out" name="Money Out" fill={t.chartSecondary} isAnimationActive={false} radius={[3, 3, 0, 0]} />
+                <Bar dataKey="In" name="Money In" fill={t.chartPositive} isAnimationActive={false} radius={[3, 3, 0, 0]} />
+                <Bar dataKey="Out" name="Money Out" fill={t.chartNegative} isAnimationActive={false} radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -415,28 +435,35 @@ export function HomeScreen({
         <div className={`${t.card} flex flex-col`}>
           <div className="flex items-center justify-between gap-2 mb-3">
             <h2 className="text-sm font-semibold inline-flex items-center gap-1.5">
-              <Bell className="w-3.5 h-3.5" />
+              <Bell className={`w-3.5 h-3.5 ${alerts.length > 0 ? t.textWarning : t.muted}`} />
               <span>Needs Attention</span>
             </h2>
-            <span className={`px-2 py-0.5 text-[11px] font-mono ${t.badge}`}>{alerts.length}</span>
+            <span className={`px-2 py-0.5 text-[11px] font-mono ${alerts.length > 0 ? t.badgeWarning : t.badgeSuccess}`}>
+              {alerts.length}
+            </span>
           </div>
           <div className="space-y-2 overflow-y-auto max-h-64 pr-0.5">
-            {alerts.map((al, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => onNavigate(al.screen)}
-                className={`group w-full text-left p-2.5 border rounded-lg ${t.surfaceMuted} ${t.hoverRow} cursor-pointer flex items-center justify-between gap-2`}
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold">{al.label}</p>
-                  <p className={`text-xs mt-0.5 ${t.muted}`}>{al.detail}</p>
-                </div>
-                <ChevronRight
-                  className={`w-4 h-4 shrink-0 ${t.muted} group-hover:translate-x-0.5 transition-transform`}
-                />
-              </button>
-            ))}
+            {alerts.map((al, idx) => {
+              const isDanger = al.label.startsWith('Budget Alert') || al.label.includes('Overdue');
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => onNavigate(al.screen)}
+                  className={`group w-full text-left p-2.5 border border-l-2 rounded-lg ${
+                    isDanger ? 'border-l-rose-500/60' : 'border-l-amber-500/60'
+                  } ${t.surfaceMuted} ${t.hoverRow} cursor-pointer flex items-center justify-between gap-2`}
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold">{al.label}</p>
+                    <p className={`text-xs mt-0.5 ${t.muted}`}>{al.detail}</p>
+                  </div>
+                  <ChevronRight
+                    className={`w-4 h-4 shrink-0 ${t.muted} group-hover:translate-x-0.5 transition-transform`}
+                  />
+                </button>
+              );
+            })}
             {alerts.length === 0 && (
               <p className={`text-xs ${t.muted}`}>
                 Nothing urgent for {formatMonthMMMYYYY(selectedMonth)}.

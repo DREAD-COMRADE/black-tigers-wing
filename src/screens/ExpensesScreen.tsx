@@ -189,7 +189,7 @@ export function ExpensesScreen({
       sortValue: (r) => r.paidDate ?? 'unpaid',
       csvValue: (r) => r.paidDate ?? 'Unpaid',
       render: (r) => (
-        <span className={`px-2 py-0.5 text-xs rounded ${r.paidDate ? t.badgeStrong : t.badge}`}>
+        <span className={`px-2 py-0.5 text-xs ${r.paidDate ? t.badgeSuccess : t.badgeWarning}`}>
           {r.paidDate ? `Paid ${formatDateDDMMMYYYY(r.paidDate)}` : 'Unpaid'}
         </span>
       ),

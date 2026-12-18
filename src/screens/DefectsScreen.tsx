@@ -151,7 +151,19 @@ export function DefectsScreen({
       header: 'Severity',
       sortValue: (r) => r.severity,
       csvValue: (r) => r.severity,
-      render: (r) => <span className={`px-2 py-0.5 text-xs rounded ${t.badge}`}>{r.severity}</span>,
+      render: (r) => (
+        <span
+          className={`px-2 py-0.5 text-xs ${
+            r.severity === 'blocker' || r.severity === 'high'
+              ? t.badgeDanger
+              : r.severity === 'medium'
+                ? t.badgeWarning
+                : t.badgeInfo
+          }`}
+        >
+          {r.severity}
+        </span>
+      ),
     },
     {
       key: 'cost',
@@ -174,7 +186,19 @@ export function DefectsScreen({
       header: 'Status',
       sortValue: (r) => r.status,
       csvValue: (r) => r.status,
-      render: (r) => <span className={`px-2 py-0.5 text-xs rounded ${t.badgeStrong}`}>{r.status}</span>,
+      render: (r) => (
+        <span
+          className={`px-2 py-0.5 text-xs ${
+            r.status === 'fixed' || r.status === 'closed' || r.status === 'replaced'
+              ? t.badgeSuccess
+              : r.status === 'open'
+                ? t.badgeDanger
+                : t.badgeWarning
+          }`}
+        >
+          {r.status}
+        </span>
+      ),
     },
   ];
 

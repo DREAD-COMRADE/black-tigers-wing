@@ -89,12 +89,12 @@ export function PasscodeLock({
             <h1 className="text-xl sm:text-2xl font-semibold tracking-[0.18em] uppercase text-zinc-100">
               {studioName}
             </h1>
-            <p className="text-sm sm:text-base font-medium text-zinc-400 tracking-wide">
+            <p className="text-sm sm:text-base font-medium text-amber-400/80 tracking-wide">
               {tamilName}
             </p>
           </div>
           <div className="w-44 h-1 rounded-full bg-zinc-900 overflow-hidden border border-zinc-800">
-            <div className="h-full w-full bg-zinc-200 animate-pulse" />
+            <div className="h-full w-full bg-amber-600/80 animate-pulse" />
           </div>
           <p className="text-[11px] uppercase tracking-widest text-zinc-600">
             Initializing secure portal · Click anywhere to continue
@@ -116,7 +116,7 @@ export function PasscodeLock({
           <h1 className="text-xl sm:text-2xl font-semibold tracking-[0.14em] uppercase text-zinc-100">
             {studioName}
           </h1>
-          <p className="text-sm font-medium text-zinc-400">{tamilName}</p>
+          <p className="text-sm font-medium text-amber-400/80">{tamilName}</p>
         </div>
 
         <form
@@ -124,8 +124,8 @@ export function PasscodeLock({
           className="w-full border border-zinc-800 bg-zinc-950/95 rounded-2xl p-6 space-y-4 shadow-2xl"
         >
           <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg border border-zinc-800 bg-zinc-900 flex items-center justify-center shrink-0">
-              <Lock className="w-4 h-4 text-zinc-200" />
+            <div className="h-8 w-8 rounded-lg border border-amber-800/45 bg-amber-950/30 flex items-center justify-center shrink-0">
+              <Lock className="w-4 h-4 text-amber-300/90" />
             </div>
             <div>
               <h2 className="text-sm font-semibold text-zinc-100">Studio Access Portal</h2>
@@ -165,7 +165,7 @@ export function PasscodeLock({
           </div>
 
           {error && (
-            <p role="alert" className="text-xs font-medium text-zinc-200 underline">
+            <p role="alert" className="text-xs font-medium text-rose-400/90 underline">
               {error}
             </p>
           )}

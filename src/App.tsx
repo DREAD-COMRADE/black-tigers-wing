@@ -451,7 +451,7 @@ export function App() {
                 <p className="text-xs font-semibold tracking-tight truncate">
                   {data.settings?.studioName ?? DEFAULT_STUDIO_NAME}
                 </p>
-                <p className={`text-[11px] truncate ${tokens.muted}`}>{STUDIO_TAMIL_NAME}</p>
+                <p className={`text-[11px] truncate ${tokens.textBrand}`}>{STUDIO_TAMIL_NAME}</p>
               </div>
             </div>
             <button
@@ -472,26 +472,24 @@ export function App() {
                   key={sec.id}
                   type="button"
                   onClick={() => selectSection(sec.id)}
-                  className={`w-full text-left px-3 py-2.5 rounded-lg cursor-pointer transition-all flex items-center justify-between ${
+                  className={`w-full text-left px-3 py-2.5 rounded-lg cursor-pointer transition-all flex items-center justify-between border ${
                     active
                       ? dark
-                        ? 'bg-zinc-100 text-zinc-950 font-semibold shadow-xs'
-                        : 'bg-zinc-950 text-white font-semibold shadow-xs'
-                      : `${tokens.text} ${tokens.hoverRow}`
+                        ? 'bg-amber-500/12 text-amber-100 border-amber-500/25 font-semibold shadow-xs'
+                        : 'bg-amber-900/10 text-amber-950 border-amber-700/25 font-semibold shadow-xs'
+                      : `border-transparent ${tokens.text} ${tokens.hoverRow}`
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <span className={active ? '' : tokens.muted}>{renderSectionIcon(sec.id)}</span>
+                    <span className={active ? tokens.textBrand : tokens.muted}>
+                      {renderSectionIcon(sec.id)}
+                    </span>
                     <span className="text-xs font-medium truncate">{sec.label}</span>
                   </span>
                   {sec.tabs.length > 1 && (
                     <span
                       className={`px-1.5 py-0.5 text-[10px] font-mono rounded ${
-                        active
-                          ? dark
-                            ? 'bg-zinc-900/15 text-zinc-900'
-                            : 'bg-white/20 text-white'
-                          : tokens.muted
+                        active ? tokens.badgeBrand : tokens.muted
                       }`}
                     >
                       {sec.tabs.length}
@@ -627,8 +625,8 @@ export function App() {
               <button
                 type="button"
                 onClick={() => navigate({ section: 'system', tab: 'settings' })}
-                className={`px-2.5 py-1.5 text-xs inline-flex items-center gap-1.5 ${
-                  backupState.overdue ? tokens.badgeStrong : tokens.badge
+                className={`px-2.5 py-1.5 text-xs gap-1.5 ${
+                  backupState.overdue ? tokens.badgeWarning : tokens.badgeSuccess
                 } cursor-pointer`}
               >
                 {backupState.overdue ? (
@@ -704,8 +702,8 @@ export function App() {
                       className={`px-3 py-2 text-xs font-medium whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
                         active
                           ? tokens.dark
-                            ? 'border-zinc-100 text-zinc-100'
-                            : 'border-zinc-950 text-zinc-950'
+                            ? 'border-amber-500/80 text-zinc-100'
+                            : 'border-amber-700 text-zinc-950'
                           : `border-transparent ${tokens.muted} hover:opacity-85`
                       }`}
                     >

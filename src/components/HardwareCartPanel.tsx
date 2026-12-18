@@ -58,6 +58,23 @@ const STATUS_LABELS: Record<HardwareCartStatus, string> = {
   received: 'Received (Logged)',
 };
 
+function getCartStatusBadge(
+  status: HardwareCartStatus,
+  t: ReturnType<typeof useTheme>,
+): string {
+  switch (status) {
+    case 'received':
+      return t.badgeSuccess;
+    case 'ordered':
+      return t.badgeBrand;
+    case 'quote_locked':
+      return t.badgeInfo;
+    case 'draft':
+    default:
+      return t.badgeWarning;
+  }
+}
+
 function extractVendorFromUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) return '';
@@ -381,7 +398,7 @@ export function HardwareCartPanel({
           <p className={`text-xs uppercase tracking-wider ${t.muted}`}>
             Committed (Locked / Ordered)
           </p>
-          <p className="text-xl font-semibold font-mono mt-1">
+          <p className={`text-xl font-semibold font-mono mt-1 ${summary.committedExGst > 0 ? t.textBrand : ''}`}>
             {formatINRCompact(summary.committedExGst)}
           </p>
           <p className={`text-[11px] mt-0.5 ${t.muted}`}>
@@ -392,7 +409,7 @@ export function HardwareCartPanel({
           <p className={`text-xs uppercase tracking-wider ${t.muted}`}>
             Cart GST (Recoverable ITC)
           </p>
-          <p className="text-xl font-semibold font-mono mt-1">
+          <p className={`text-xl font-semibold font-mono mt-1 ${t.textInfo}`}>
             {formatINR(summary.totalGstRecoverable)}
           </p>
           <p className={`text-[11px] mt-0.5 ${t.muted}`}>
@@ -403,17 +420,17 @@ export function HardwareCartPanel({
           <p className={`text-xs uppercase tracking-wider ${t.muted}`}>
             Remaining Hardware Budget
           </p>
-          <p className="text-xl font-semibold font-mono mt-1">
+          <p className={`text-xl font-semibold font-mono mt-1 ${summary.isOverBudget ? t.textDanger : t.textSuccess}`}>
             {formatINRCompact(summary.remainingHardwareBudget)}
           </p>
-          <p className={`text-[11px] mt-0.5 ${summary.isOverBudget ? 'font-semibold underline' : t.muted}`}>
+          <p className={`text-[11px] mt-0.5 ${summary.isOverBudget ? t.textDanger : t.muted}`}>
             {summary.isOverBudget ? 'WARNING: Over Hardware bucket budget' : 'Within allocated cap'}
           </p>
         </div>
       </div>
 
       {(summary.isOverBudget || summary.expiredCount > 0) && (
-        <div className={`border rounded p-3 ${t.surfaceMuted} text-xs space-y-1`}>
+        <div className={`border rounded-xl p-3 text-xs space-y-1 ${summary.isOverBudget ? t.bannerDanger : t.bannerWarning}`}>
           {summary.isOverBudget && (
             <p className="font-semibold underline">
               Over-Budget Warning: Locked/ordered items and paid hardware expenses exceed the allocated Hardware bucket by{' '}
@@ -595,13 +612,13 @@ export function HardwareCartPanel({
                 <td className="py-2.5 px-3 whitespace-nowrap">
                   {item.quoteValidUntil ? formatDateDDMMMYYYY(item.quoteValidUntil) : '—'}
                   {isExpired && (
-                    <span className={`ml-1.5 px-1.5 py-0.5 text-[10px] rounded ${t.badgeStrong}`}>
+                    <span className={`ml-1.5 px-1.5 py-0.5 text-[10px] ${t.badgeDanger}`}>
                       Expired
                     </span>
                   )}
                 </td>
                 <td className="py-2.5 px-3 whitespace-nowrap">
-                  <span className={`px-2 py-0.5 rounded ${t.badge}`}>
+                  <span className={`px-2 py-0.5 ${getCartStatusBadge(item.status, t)}`}>
                     {STATUS_LABELS[item.status]}
                   </span>
                 </td>

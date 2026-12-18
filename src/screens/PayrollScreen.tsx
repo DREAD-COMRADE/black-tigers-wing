@@ -300,7 +300,17 @@ export function PayrollScreen({
           <div>
             <p className={`text-xs ${t.muted}`}>Run Status</p>
             <div className="flex flex-wrap items-center gap-2 mt-0.5">
-              <span className={`inline-block px-2.5 py-1 text-xs rounded ${t.badgeStrong}`}>
+              <span
+                className={`px-2.5 py-1 text-xs ${
+                  activeRun?.status === 'paid'
+                    ? t.badgeSuccess
+                    : activeRun?.status === 'approved'
+                      ? t.badgeInfo
+                      : activeRun?.status === 'draft'
+                        ? t.badgeWarning
+                        : t.badge
+                }`}
+              >
                 {activeRun ? activeRun.status.toUpperCase() : 'NOT GENERATED (PREVIEW)'}
               </span>
               {activeRun && (activeRun.status === 'approved' || activeRun.status === 'paid') && (

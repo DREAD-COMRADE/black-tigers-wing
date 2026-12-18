@@ -84,17 +84,25 @@ export function MoneyScreen({
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className={`p-4 border rounded ${t.surface}`}>
+        <div className={t.card}>
           <p className={`text-xs uppercase tracking-wider ${t.muted}`}>Filtered Inflow</p>
-          <p className="text-xl font-semibold font-mono mt-1">{formatINR(totalIn)}</p>
+          <p className={`text-xl font-semibold font-mono mt-1 ${totalIn > 0 ? t.textSuccess : ''}`}>
+            {formatINR(totalIn)}
+          </p>
         </div>
-        <div className={`p-4 border rounded ${t.surface}`}>
+        <div className={t.card}>
           <p className={`text-xs uppercase tracking-wider ${t.muted}`}>Filtered Outflow</p>
-          <p className="text-xl font-semibold font-mono mt-1">{formatINR(totalOut)}</p>
+          <p className={`text-xl font-semibold font-mono mt-1 ${totalOut > 0 ? t.textDanger : ''}`}>
+            {formatINR(totalOut)}
+          </p>
         </div>
-        <div className={`p-4 border rounded ${t.surface}`}>
+        <div className={t.card}>
           <p className={`text-xs uppercase tracking-wider ${t.muted}`}>Latest Running Balance</p>
-          <p className="text-xl font-semibold font-mono mt-1">
+          <p
+            className={`text-xl font-semibold font-mono mt-1 ${
+              (ledger[ledger.length - 1]?.runningBalance ?? 0) < 0 ? t.textDanger : t.textBrand
+            }`}
+          >
             {formatINR(ledger[ledger.length - 1]?.runningBalance ?? 0)}
           </p>
         </div>
@@ -221,14 +229,14 @@ export function MoneyScreen({
                       {row.stage ? stageById.get(row.stage) ?? row.stage : '—'}
                     </td>
                     <td className="py-2.5 px-3">
-                      <span className={`px-1.5 py-0.5 rounded ${row.paid ? t.badgeStrong : t.badge}`}>
+                      <span className={`px-1.5 py-0.5 ${row.paid ? t.badgeSuccess : t.badgeWarning}`}>
                         {row.paid ? 'Paid' : 'Pending'}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono">
+                    <td className={`py-2.5 px-3 text-right font-mono ${row.inflow > 0 ? t.textSuccess : ''}`}>
                       {row.inflow > 0 ? formatINR(row.inflow) : '—'}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono">
+                    <td className={`py-2.5 px-3 text-right font-mono ${row.outflow > 0 ? t.textDanger : ''}`}>
                       {row.outflow > 0 ? formatINR(row.outflow) : '—'}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono font-semibold">
