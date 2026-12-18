@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Activity, Bell, CalendarClock, ChevronRight, Wallet } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -297,9 +298,12 @@ export function HomeScreen({
     <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className={`${t.card} space-y-3`}>
-          <p className={`text-xs font-medium uppercase tracking-wider ${t.muted}`}>
-            1. How Much Money Is Left
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className={`text-xs font-medium uppercase tracking-wider ${t.muted}`}>
+              1. How Much Money Is Left
+            </p>
+            <Wallet className={`w-4 h-4 shrink-0 ${t.muted}`} />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <p className={`text-xs ${t.muted}`}>Cash in Hand</p>
@@ -322,9 +326,12 @@ export function HomeScreen({
         </div>
 
         <div className={`${t.card} space-y-3`}>
-          <p className={`text-xs font-medium uppercase tracking-wider ${t.muted}`}>
-            2. What Is Due Next
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className={`text-xs font-medium uppercase tracking-wider ${t.muted}`}>
+              2. What Is Due Next
+            </p>
+            <CalendarClock className={`w-4 h-4 shrink-0 ${t.muted}`} />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <p className={`text-xs ${t.muted}`}>Next Payday</p>
@@ -340,9 +347,12 @@ export function HomeScreen({
         </div>
 
         <div className={`${t.card} space-y-3`}>
-          <p className={`text-xs font-medium uppercase tracking-wider ${t.muted}`}>
-            3. Month Activity & Issues
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className={`text-xs font-medium uppercase tracking-wider ${t.muted}`}>
+              3. Month Activity & Issues
+            </p>
+            <Activity className={`w-4 h-4 shrink-0 ${t.muted}`} />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <p className={`text-xs ${t.muted}`}>Spent ({formatMonthMMMYYYY(selectedMonth)})</p>
@@ -370,7 +380,7 @@ export function HomeScreen({
             <h2 className="text-sm font-semibold">
               Money In vs Out (12-Month Window)
             </h2>
-            <span className={`text-xs ${t.muted}`}>Actual + Planned (₹)</span>
+            <span className={`px-2 py-0.5 text-[11px] ${t.badge}`}>Actual + Planned (₹)</span>
           </div>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -390,30 +400,41 @@ export function HomeScreen({
                     borderColor: t.dark ? '#3f3f46' : '#d4d4d8',
                     color: t.dark ? '#f4f4f5' : '#09090b',
                     fontSize: '12px',
+                    borderRadius: '8px',
+                    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="In" name="Money In" fill={t.chartPrimary} isAnimationActive={false} radius={[2, 2, 0, 0]} />
-                <Bar dataKey="Out" name="Money Out" fill={t.chartSecondary} isAnimationActive={false} radius={[2, 2, 0, 0]} />
+                <Bar dataKey="In" name="Money In" fill={t.chartPrimary} isAnimationActive={false} radius={[3, 3, 0, 0]} />
+                <Bar dataKey="Out" name="Money Out" fill={t.chartSecondary} isAnimationActive={false} radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
         <div className={`${t.card} flex flex-col`}>
-          <h2 className="text-sm font-semibold mb-3">
-            Needs Attention ({alerts.length})
-          </h2>
-          <div className="space-y-2 overflow-y-auto max-h-64">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h2 className="text-sm font-semibold inline-flex items-center gap-1.5">
+              <Bell className="w-3.5 h-3.5" />
+              <span>Needs Attention</span>
+            </h2>
+            <span className={`px-2 py-0.5 text-[11px] font-mono ${t.badge}`}>{alerts.length}</span>
+          </div>
+          <div className="space-y-2 overflow-y-auto max-h-64 pr-0.5">
             {alerts.map((al, idx) => (
               <button
                 key={idx}
                 type="button"
                 onClick={() => onNavigate(al.screen)}
-                className={`w-full text-left p-2.5 border rounded ${t.surfaceMuted} hover:opacity-80 cursor-pointer`}
+                className={`group w-full text-left p-2.5 border rounded-lg ${t.surfaceMuted} ${t.hoverRow} cursor-pointer flex items-center justify-between gap-2`}
               >
-                <p className="text-xs font-semibold">{al.label}</p>
-                <p className={`text-xs mt-0.5 ${t.muted}`}>{al.detail}</p>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold">{al.label}</p>
+                  <p className={`text-xs mt-0.5 ${t.muted}`}>{al.detail}</p>
+                </div>
+                <ChevronRight
+                  className={`w-4 h-4 shrink-0 ${t.muted} group-hover:translate-x-0.5 transition-transform`}
+                />
               </button>
             ))}
             {alerts.length === 0 && (
@@ -449,9 +470,11 @@ export function HomeScreen({
                   borderColor: t.dark ? '#3f3f46' : '#d4d4d8',
                   color: t.dark ? '#f4f4f5' : '#09090b',
                   fontSize: '12px',
+                  borderRadius: '8px',
+                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
                 }}
               />
-              <Bar dataKey="amount" name="Monthly Amount" fill={t.chartPrimary} isAnimationActive={false} radius={[0, 2, 2, 0]} />
+              <Bar dataKey="amount" name="Monthly Amount" fill={t.chartPrimary} isAnimationActive={false} radius={[0, 3, 3, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

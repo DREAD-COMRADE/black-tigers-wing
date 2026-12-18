@@ -6,6 +6,7 @@ import { useTheme } from '../components/ThemeContext';
 import { studioDb } from '../db/studioDb';
 import type { ChangeLog, StudioBackupPayload, StudioSettings } from '../types/models';
 import { downloadTextFile, hashPasscode } from '../utils/csv';
+import { notify } from '../utils/feedback';
 import {
   CODE_SEGMENT_PATTERN,
   type EmployeeDirectory,
@@ -153,6 +154,7 @@ export function SettingsScreen({
     await studioDb.updateSettings({ employeeDirectory: dirDraft });
     setEditingDirectory(false);
     setStatusMsg('Official studio directory codes saved.');
+    notify.success('Directory codes saved');
     onRefresh();
   }
 
@@ -170,6 +172,7 @@ export function SettingsScreen({
     });
     setEditingGeneral(false);
     setStatusMsg('Studio settings and category budgets saved.');
+    notify.success('Studio settings saved');
     onRefresh();
   }
 
@@ -180,6 +183,7 @@ export function SettingsScreen({
       categories: [...settings.categories, trimmed],
     });
     setNewCategory('');
+    notify.success('Category added', trimmed);
     onRefresh();
   }
 
@@ -201,6 +205,7 @@ export function SettingsScreen({
     });
     setEditingRates(false);
     setStatusMsg('Statutory rates updated and appended to rate history.');
+    notify.success('Statutory rates updated');
     onRefresh();
   }
 
@@ -221,24 +226,28 @@ export function SettingsScreen({
     setNewPin('');
     setConfirmPin('');
     setStatusMsg('Director screen lock passcode updated.');
+    notify.success('Screen lock passcode updated');
     onRefresh();
   }
 
   async function handleClearPasscode() {
     await studioDb.updateSettings({ passcodeHash: null });
     setStatusMsg('Screen lock passcode removed.');
+    notify.info('Screen lock passcode removed');
     onRefresh();
   }
 
   async function handleExportBackup() {
     const payload = await studioDb.exportBackup();
     const dateSlug = payload.exportedAt.slice(0, 10);
+    const filename = `dread-comrade-backup-${dateSlug}.json`;
     downloadTextFile(
-      `dread-comrade-backup-${dateSlug}.json`,
+      filename,
       JSON.stringify(payload, null, 2),
       'application/json',
     );
     setStatusMsg('Full studio backup downloaded (all records + attachments).');
+    notify.success('Full backup exported', filename);
     onRefresh();
   }
 

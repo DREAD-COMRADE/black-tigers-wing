@@ -1,7 +1,9 @@
 import { type ReactNode, useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, Inbox, Plus, Search, X } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useTheme } from './ThemeContext';
 import { exportCsvFile } from '../utils/csv';
+import { notify } from '../utils/feedback';
 
 export interface ColumnDef<T> {
   key: string;
@@ -47,7 +49,7 @@ export function DataTable<T extends { id: string; archived?: boolean }>({
   searchText,
   filters = [],
   onAdd,
-  addLabel = '+ Add',
+  addLabel = 'Add',
   onEdit,
   actionLabel = 'View',
   onArchiveToggle,
@@ -65,6 +67,15 @@ export function DataTable<T extends { id: string; archived?: boolean }>({
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [pendingArchiveRow, setPendingArchiveRow] = useState<T | null>(null);
+
+  const visibleBaseCount = useMemo(
+    () => rows.filter((r) => showArchived || !r.archived).length,
+    [rows, showArchived],
+  );
+
+  const hasActiveFilters = Boolean(
+    query.trim() || Object.values(filterValues).some((val) => val && val !== 'all'),
+  );
 
   const filteredRows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -104,6 +115,11 @@ export function DataTable<T extends { id: string; archived?: boolean }>({
     }
   }
 
+  function resetFilters() {
+    setQuery('');
+    setFilterValues({});
+  }
+
   function handleExportCsv() {
     if (!csvFilename) return;
     const exportCols = columns.filter((c) => c.csvValue || c.sortValue);
@@ -114,18 +130,42 @@ export function DataTable<T extends { id: string; archived?: boolean }>({
     exportCsvFile(csvFilename, headers, dataRows);
   }
 
+  const normalizedAddLabel = addLabel.replace(/^\+\s*/, '').trim() || 'Add';
+
   return (
-    <div className={`border rounded ${t.surface}`}>
+    <div className={`border rounded-xl overflow-hidden shadow-xs ${t.surface}`}>
       <div className={`p-3.5 border-b ${t.border} flex flex-wrap items-center gap-2 justify-between`}>
         <div className="flex flex-wrap items-center gap-2">
-          {title && <h3 className="text-sm font-semibold mr-2">{title}</h3>}
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={searchPlaceholder}
-            className={`px-2.5 py-1.5 text-xs rounded w-48 sm:w-60 ${t.input}`}
-          />
+          {title && (
+            <div className="flex items-center gap-2 mr-1">
+              <h3 className="text-sm font-semibold tracking-tight">{title}</h3>
+              <span className={`px-2 py-0.5 text-[11px] font-mono ${t.badge}`}>
+                {filteredRows.length === visibleBaseCount
+                  ? visibleBaseCount
+                  : `${filteredRows.length} / ${visibleBaseCount}`}
+              </span>
+            </div>
+          )}
+          <div className="relative flex items-center">
+            <Search className={`w-3.5 h-3.5 absolute left-2.5 pointer-events-none ${t.muted}`} />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={searchPlaceholder}
+              className={`pl-8 pr-7 py-1.5 text-xs w-48 sm:w-60 ${t.input}`}
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                className={`absolute right-2 p-0.5 rounded ${t.muted} hover:opacity-80 cursor-pointer`}
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
           {filters.map((f) => (
             <select
               key={f.id}
@@ -134,7 +174,7 @@ export function DataTable<T extends { id: string; archived?: boolean }>({
                 setFilterValues((prev) => ({ ...prev, [f.id]: e.target.value }))
               }
               aria-label={f.label}
-              className={`px-2.5 py-1.5 text-xs rounded ${t.input}`}
+              className={`px-2.5 py-1.5 text-xs ${t.input}`}
             >
               <option value="all">{f.label}: All</option>
               {f.options.map((opt) => (
@@ -145,11 +185,12 @@ export function DataTable<T extends { id: string; archived?: boolean }>({
             </select>
           ))}
           {onArchiveToggle && (
-            <label className={`flex items-center gap-1.5 text-xs ${t.muted} cursor-pointer ml-1`}>
+            <label className={`flex items-center gap-1.5 text-xs ${t.muted} cursor-pointer ml-1 select-none`}>
               <input
                 type="checkbox"
                 checked={showArchived}
                 onChange={(e) => setShowArchived(e.target.checked)}
+                className="rounded accent-zinc-500"
               />
               Show archived
             </label>
@@ -162,18 +203,20 @@ export function DataTable<T extends { id: string; archived?: boolean }>({
             <button
               type="button"
               onClick={handleExportCsv}
-              className={`px-2.5 py-1.5 text-xs rounded ${t.btnSecondary} cursor-pointer`}
+              className={`px-2.5 py-1.5 text-xs ${t.btnSecondary} cursor-pointer`}
             >
-              Export CSV
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
             </button>
           )}
           {onAdd && (
             <button
               type="button"
               onClick={onAdd}
-              className={`px-3 py-1.5 text-xs rounded ${t.btnPrimary} cursor-pointer`}
+              className={`px-3 py-1.5 text-xs ${t.btnPrimary} cursor-pointer`}
             >
-              {addLabel}
+              <Plus className="w-3.5 h-3.5" />
+              <span>{normalizedAddLabel}</span>
             </button>
           )}
         </div>
@@ -197,8 +240,14 @@ export function DataTable<T extends { id: string; archived?: boolean }>({
                       className="inline-flex items-center gap-1 hover:underline cursor-pointer"
                     >
                       <span>{col.header}</span>
-                      {sortKey === col.key && (
-                        <span>{sortDir === 'asc' ? '↑' : '↓'}</span>
+                      {sortKey === col.key ? (
+                        sortDir === 'asc' ? (
+                          <ArrowUp className="w-3 h-3" />
+                        ) : (
+                          <ArrowDown className="w-3 h-3" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 opacity-45" />
                       )}
                     </button>
                   ) : (
@@ -216,11 +265,23 @@ export function DataTable<T extends { id: string; archived?: boolean }>({
               <tr>
                 <td
                   colSpan={columns.length + (onEdit || onArchiveToggle ? 1 : 0)}
-                  className={`py-8 px-4 text-center text-xs ${t.muted}`}
+                  className={`py-10 px-4 text-center text-xs ${t.muted}`}
                 >
-                  {rows.filter((r) => showArchived || !r.archived).length === 0 && noRecordsMessage
-                    ? noRecordsMessage
-                    : emptyMessage}
+                  <div className="flex flex-col items-center justify-center gap-2">
+                    <Inbox className="w-5 h-5 opacity-55" />
+                    <p>
+                      {visibleBaseCount === 0 && noRecordsMessage ? noRecordsMessage : emptyMessage}
+                    </p>
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={resetFilters}
+                        className={`mt-1 px-2.5 py-1 text-xs ${t.btnSecondary} cursor-pointer`}
+                      >
+                        Reset filters
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ) : (
@@ -228,8 +289,8 @@ export function DataTable<T extends { id: string; archived?: boolean }>({
                 <tr
                   key={row.id}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  className={`border-b ${t.border} last:border-b-0 ${
-                    onRowClick ? 'cursor-pointer hover:opacity-85' : ''
+                  className={`border-b ${t.border} last:border-b-0 ${t.hoverRow} ${
+                    onRowClick ? 'cursor-pointer' : ''
                   } ${row.archived ? 'opacity-50' : ''}`}
                 >
                   {columns.map((col) => (
@@ -251,7 +312,7 @@ export function DataTable<T extends { id: string; archived?: boolean }>({
                         <button
                           type="button"
                           onClick={() => onEdit(row)}
-                          className={`px-2 py-1 text-xs rounded ${t.btnSecondary} cursor-pointer`}
+                          className={`px-2.5 py-1 text-xs ${t.btnSecondary} cursor-pointer`}
                         >
                           {actionLabel}
                         </button>
@@ -260,7 +321,7 @@ export function DataTable<T extends { id: string; archived?: boolean }>({
                         <button
                           type="button"
                           onClick={() => setPendingArchiveRow(row)}
-                          className={`px-2 py-1 text-xs rounded ${t.btnSecondary} cursor-pointer`}
+                          className={`px-2.5 py-1 text-xs ${t.btnSecondary} cursor-pointer`}
                         >
                           {archiveLabel ? archiveLabel(row) : row.archived ? 'Restore' : 'Archive'}
                         </button>
@@ -286,7 +347,9 @@ export function DataTable<T extends { id: string; archived?: boolean }>({
         onCancel={() => setPendingArchiveRow(null)}
         onConfirm={() => {
           if (pendingArchiveRow && onArchiveToggle) {
+            const wasArchived = Boolean(pendingArchiveRow.archived);
             onArchiveToggle(pendingArchiveRow);
+            notify.info(wasArchived ? 'Record restored' : 'Record archived');
           }
           setPendingArchiveRow(null);
         }}

@@ -1,8 +1,31 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDownLeft,
+  Bug,
+  HardDrive,
+  LayoutDashboard,
+  Lock,
+  Menu,
+  Moon,
+  Plus,
+  Receipt,
+  Search,
+  Settings2,
+  ShieldAlert,
+  ShieldCheck,
+  Sun,
+  TrendingUp,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { Toaster } from 'sonner';
+import { CommandPalette } from './components/CommandPalette';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PasscodeLock } from './components/PasscodeLock';
 import { QuickAddModal, type QuickAddKind } from './components/QuickAddModal';
 import { getThemeTokens, ThemeContext } from './components/ThemeContext';
+import { DashboardSkeleton } from './components/ui/Skeleton';
 import { studioDb } from './db/studioDb';
 import { MAIN_DB, activeDbName, listDrafts, switchTo } from './db/workspaces';
 import { AnalyticsScreen } from './screens/AnalyticsScreen';
@@ -39,6 +62,7 @@ import type {
   StudioSettings,
 } from './types/models';
 import { daysBetweenIso } from './utils/dates';
+import { notify } from './utils/feedback';
 import { formatDateDDMMMYYYY } from './utils/format';
 import {
   NAV_SECTIONS,
@@ -51,6 +75,32 @@ import {
   persistRoute,
   resolveTabRoute,
 } from './utils/navigation';
+
+const SECTION_SUBTITLES: Record<SectionId, string> = {
+  home: 'Live cash runway, commitments, and studio pulse',
+  money: 'Ledger, expenses, recurring ops, and 5-year funding plan',
+  team: 'Roster, 9-tag Art matrix, payroll, and merit pool',
+  assets: 'Hardware procurement cart, studio rigs, and defect tracker',
+  insights: '12-month forecast, cash charts, and what-if simulator',
+  system: 'AI draft workspaces, backups, and studio rules',
+};
+
+function renderSectionIcon(id: SectionId) {
+  switch (id) {
+    case 'home':
+      return <LayoutDashboard className="w-4 h-4 shrink-0" />;
+    case 'money':
+      return <Wallet className="w-4 h-4 shrink-0" />;
+    case 'team':
+      return <Users className="w-4 h-4 shrink-0" />;
+    case 'assets':
+      return <HardDrive className="w-4 h-4 shrink-0" />;
+    case 'insights':
+      return <TrendingUp className="w-4 h-4 shrink-0" />;
+    case 'system':
+      return <Settings2 className="w-4 h-4 shrink-0" />;
+  }
+}
 
 interface AppDataState {
   loading: boolean;
@@ -78,11 +128,12 @@ export function App() {
   const [dark, setDark] = useState(true);
   const [route, setRoute] = useState<NavRoute>(() => loadSavedRoute());
   const [selectedMonth, setSelectedMonth] = useState('2026-12');
-  const [globalSearch, setGlobalSearch] = useState('');
+  const [commandOpen, setCommandOpen] = useState(false);
   const [quickAdd, setQuickAdd] = useState<QuickAddKind>(null);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
+  const addMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [data, setData] = useState<AppDataState>({
     loading: true,
@@ -229,56 +280,63 @@ export function App() {
 
   const tokens = useMemo(() => getThemeTokens(dark), [dark]);
 
-  const searchResults = useMemo(() => {
-    const q = globalSearch.trim().toLowerCase();
-    if (!q) return [];
-    const results: Array<{ label: string; sub: string; target: TabId }> = [];
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', dark ? '#09090b' : '#fafafa');
+    }
+  }, [dark]);
 
-    for (const p of data.people) {
-      if (`${p.name} ${p.role} ${p.employeeCode}`.toLowerCase().includes(q)) {
-        results.push({ label: p.name, sub: `Person · ${p.role}`, target: 'people' });
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((open) => !open);
+      } else if (e.key === 'Escape' && showAddMenu) {
+        setShowAddMenu(false);
       }
     }
-    for (const a of data.assets) {
-      if (`${a.tag} ${a.model} ${a.specs.cpu} ${a.specs.gpu}`.toLowerCase().includes(q)) {
-        results.push({
-          label: `${a.tag} (${a.model})`,
-          sub: `Hardware · ${a.status}`,
-          target: 'hardware',
-        });
-      }
-    }
-    for (const d of data.defects) {
-      if (`${d.title} ${d.reportedBy}`.toLowerCase().includes(q)) {
-        results.push({ label: d.title, sub: `Defect · ${d.status}`, target: 'defects' });
-      }
-    }
-    for (const e of data.expenses) {
-      if (`${e.vendor} ${e.invoiceNo} ${e.category}`.toLowerCase().includes(q)) {
-        results.push({ label: e.vendor, sub: `Expense · ${e.category}`, target: 'expenses' });
-      }
-    }
-    for (const rc of data.runningCosts) {
-      if (`${rc.name} ${rc.vendor}`.toLowerCase().includes(q)) {
-        results.push({
-          label: rc.name,
-          sub: `Running Cost · ${rc.vendor}`,
-          target: 'running-costs',
-        });
-      }
-    }
-    return results.slice(0, 10);
-  }, [globalSearch, data]);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showAddMenu]);
 
-  const backupBadgeText = useMemo(() => {
-    if (!data.settings?.lastBackupAt) return 'Backup: Never';
+  useEffect(() => {
+    if (!showAddMenu) return;
+    function onPointerDown(e: MouseEvent) {
+      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
+        setShowAddMenu(false);
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [showAddMenu]);
+
+  const toggleTheme = useCallback(() => {
+    setDark((prev) => {
+      const next = !prev;
+      notify.info(next ? 'Dark monochrome enabled' : 'Light monochrome enabled');
+      return next;
+    });
+  }, []);
+
+  const backupState = useMemo(() => {
+    if (!data.settings?.lastBackupAt) {
+      return { text: 'Backup: Never', overdue: true };
+    }
     const today = new Date().toISOString().slice(0, 10);
     const days = daysBetweenIso(data.settings.lastBackupAt.slice(0, 10), today);
-    if (days >= 7) return `Backup: ${days}d ago`;
-    return `Backup: ${formatDateDDMMMYYYY(data.settings.lastBackupAt)}`;
+    if (days >= 7) {
+      return { text: `Backup: ${days}d ago`, overdue: true };
+    }
+    return {
+      text: `Backup: ${formatDateDDMMMYYYY(data.settings.lastBackupAt)}`,
+      overdue: false,
+    };
   }, [data.settings?.lastBackupAt]);
 
   const currentSection = useMemo(() => getSection(route.section), [route.section]);
+  const activeDraft = activeDbName() !== MAIN_DB ? listDrafts().find((d) => d.id === activeDbName()) : null;
 
   if (data.settings?.passcodeHash && !unlocked) {
     return (
@@ -294,35 +352,58 @@ export function App() {
 
   return (
     <ThemeContext.Provider value={tokens}>
+      <Toaster
+        position="bottom-right"
+        theme={dark ? 'dark' : 'light'}
+        closeButton
+        toastOptions={{
+          style: {
+            background: dark ? '#18181b' : '#ffffff',
+            color: dark ? '#f4f4f5' : '#09090b',
+            border: `1px solid ${dark ? '#3f3f46' : '#e4e4e7'}`,
+            borderRadius: '10px',
+            fontSize: '12px',
+          },
+        }}
+      />
       <div className={`min-h-screen flex overflow-x-hidden ${tokens.page} transition-colors`}>
         {/* Mobile drawer backdrop */}
         {mobileNavOpen && (
           <div
-            className="fixed inset-0 z-30 bg-black/60 md:hidden no-print"
+            className="fixed inset-0 z-30 bg-black/60 backdrop-blur-xs md:hidden no-print animate-fade-in"
             onClick={() => setMobileNavOpen(false)}
           />
         )}
 
         {/* Left Sidebar: 6 Sections */}
         <aside
-          className={`no-print fixed inset-y-0 left-0 z-40 w-56 shrink-0 border-r ${tokens.surface} flex flex-col transition-transform md:static md:translate-x-0 ${
+          className={`no-print fixed inset-y-0 left-0 z-40 w-60 shrink-0 border-r ${tokens.surface} flex flex-col transition-transform md:static md:translate-x-0 ${
             mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
-          <div className={`px-4 py-4 border-b ${tokens.border} flex items-center justify-between`}>
-            <div className="min-w-0">
-              <p className={`text-[10px] uppercase tracking-widest truncate ${tokens.muted}`}>
-                {data.settings?.studioName ?? 'Dread Comrade Studios'}
-              </p>
-              <p className="text-sm font-semibold tracking-tight">Studio Control</p>
+          <div className={`px-4 py-4 border-b ${tokens.border} flex items-center justify-between gap-2`}>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className={`h-8 w-8 rounded-lg flex items-center justify-center text-xs font-bold tracking-tight shrink-0 ${
+                  dark ? 'bg-zinc-100 text-zinc-950' : 'bg-zinc-950 text-white'
+                }`}
+              >
+                DCS
+              </div>
+              <div className="min-w-0">
+                <p className={`text-[10px] uppercase tracking-widest truncate ${tokens.muted}`}>
+                  {data.settings?.studioName ?? 'Dread Comrade Studios'}
+                </p>
+                <p className="text-sm font-semibold tracking-tight">Studio Control</p>
+              </div>
             </div>
             <button
               type="button"
               onClick={() => setMobileNavOpen(false)}
               aria-label="Close menu"
-              className={`md:hidden text-xs px-2 py-1 rounded ${tokens.btnSecondary}`}
+              className={`md:hidden p-1.5 rounded-lg ${tokens.btnSecondary} cursor-pointer`}
             >
-              ✕
+              <X className="w-4 h-4" />
             </button>
           </div>
 
@@ -334,161 +415,199 @@ export function App() {
                   key={sec.id}
                   type="button"
                   onClick={() => selectSection(sec.id)}
-                  className={`w-full text-left px-3 py-2.5 rounded cursor-pointer transition-colors flex items-center justify-between ${
-                    active ? tokens.btnPrimary : `hover:opacity-85 ${tokens.text}`
+                  className={`w-full text-left px-3 py-2.5 rounded-lg cursor-pointer transition-all flex items-center justify-between ${
+                    active
+                      ? dark
+                        ? 'bg-zinc-100 text-zinc-950 font-semibold shadow-xs'
+                        : 'bg-zinc-950 text-white font-semibold shadow-xs'
+                      : `${tokens.text} ${tokens.hoverRow}`
                   }`}
                 >
-                  <span className="text-xs font-medium">{sec.label}</span>
-                  <span
-                    className={`text-[10px] ${
-                      active ? 'opacity-75' : tokens.muted
-                    }`}
-                  >
-                    {sec.tabs.length > 1 ? sec.tabs.length : ''}
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span className={active ? '' : tokens.muted}>{renderSectionIcon(sec.id)}</span>
+                    <span className="text-xs font-medium truncate">{sec.label}</span>
                   </span>
+                  {sec.tabs.length > 1 && (
+                    <span
+                      className={`px-1.5 py-0.5 text-[10px] font-mono rounded ${
+                        active
+                          ? dark
+                            ? 'bg-zinc-900/15 text-zinc-900'
+                            : 'bg-white/20 text-white'
+                          : tokens.muted
+                      }`}
+                    >
+                      {sec.tabs.length}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </nav>
 
-          <div className={`p-3 border-t ${tokens.border} text-[11px] ${tokens.muted}`}>
-            Local studio ledger (₹ INR)
+          <div className={`p-3 border-t ${tokens.border} space-y-1`}>
+            <div className="flex items-center justify-between text-[11px]">
+              <span className={tokens.muted}>Workspace</span>
+              <span className={`px-1.5 py-0.5 text-[10px] ${tokens.badge}`}>
+                {activeDraft ? `Draft: ${activeDraft.name}` : 'Main · ₹ INR'}
+              </span>
+            </div>
           </div>
         </aside>
 
         {/* Main Content */}
         <div className="flex-1 flex flex-col min-w-0">
-          {/* Top Bar */}
+          {/* Sticky Glass Top Bar */}
           <header
-            className={`no-print border-b ${tokens.border} ${tokens.surface} px-3 sm:px-4 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2`}
+            className={`no-print sticky top-0 z-20 border-b ${tokens.border} ${
+              dark ? 'bg-zinc-950/85' : 'bg-white/85'
+            } backdrop-blur-md px-3 sm:px-4 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2`}
           >
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
-                className={`md:hidden shrink-0 px-2.5 py-1.5 text-xs rounded ${tokens.btnSecondary}`}
+                aria-label="Open navigation menu"
+                className={`md:hidden shrink-0 px-2.5 py-1.5 text-xs ${tokens.btnSecondary} cursor-pointer`}
               >
-                Menu
+                <Menu className="w-4 h-4" />
+                <span>Menu</span>
               </button>
 
-              <div className="relative flex-1 min-w-0 sm:max-w-xs">
-                <input
-                  type="search"
-                  value={globalSearch}
-                  onChange={(e) => setGlobalSearch(e.target.value)}
-                  placeholder="Search people, assets, vendors..."
-                  className={`w-full px-3 py-1.5 text-xs rounded ${tokens.input}`}
-                />
-                {searchResults.length > 0 && (
-                  <div
-                    className={`absolute left-0 right-0 sm:w-80 top-9 z-50 border rounded shadow-xl ${tokens.surface} max-h-64 overflow-y-auto`}
-                  >
-                    {searchResults.map((res, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => {
-                          navigateToTarget(res.target);
-                          setGlobalSearch('');
-                        }}
-                        className={`w-full text-left px-3 py-2 text-xs border-b ${tokens.border} last:border-b-0 hover:opacity-80 cursor-pointer`}
-                      >
-                        <p className="font-medium">{res.label}</p>
-                        <p className={`text-[11px] ${tokens.muted}`}>{res.sub}</p>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                className={`flex-1 min-w-0 sm:max-w-xs px-3 py-1.5 text-xs ${tokens.input} flex items-center justify-between gap-2 cursor-pointer text-left`}
+              >
+                <span className={`flex items-center gap-2 min-w-0 truncate ${tokens.muted}`}>
+                  <Search className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Search studio, people, hardware...</span>
+                </span>
+                <kbd
+                  className={`hidden sm:inline-flex px-1.5 py-0.5 text-[10px] font-mono rounded border shrink-0 ${
+                    dark
+                      ? 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                      : 'border-zinc-300 bg-zinc-100 text-zinc-600'
+                  }`}
+                >
+                  Ctrl K
+                </kbd>
+              </button>
 
               {/* Mobile quick + Add button stays visible on row 1 */}
               <div className="relative sm:hidden shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowAddMenu((s) => !s)}
-                  className={`px-2.5 py-1.5 text-xs rounded ${tokens.btnPrimary} cursor-pointer`}
+                  className={`px-2.5 py-1.5 text-xs ${tokens.btnPrimary} cursor-pointer`}
                 >
-                  + Add
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add</span>
                 </button>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2" ref={addMenuRef}>
               <input
                 type="month"
                 value={selectedMonth}
                 onChange={(e) => setSelectedMonth(e.target.value)}
                 aria-label="Active Month"
-                className={`px-2 py-1.5 text-xs rounded ${tokens.input}`}
+                className={`px-2.5 py-1.5 text-xs ${tokens.input}`}
               />
 
               <div className="relative hidden sm:block">
                 <button
                   type="button"
                   onClick={() => setShowAddMenu((s) => !s)}
-                  className={`px-3 py-1.5 text-xs rounded ${tokens.btnPrimary} cursor-pointer`}
+                  className={`px-3 py-1.5 text-xs ${tokens.btnPrimary} cursor-pointer`}
                 >
-                  + Add
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add</span>
                 </button>
               </div>
 
               {showAddMenu && (
                 <div
-                  className={`fixed sm:absolute right-3 sm:right-28 top-24 sm:top-12 z-50 w-40 border rounded shadow-xl ${tokens.surface}`}
+                  className={`fixed sm:absolute right-3 sm:right-32 top-24 sm:top-12 z-50 w-44 border rounded-xl shadow-xl overflow-hidden animate-modal-in ${tokens.surface}`}
                 >
-                  {(
-                    [
-                      ['expense', '+ Expense'],
-                      ['income', '+ Income'],
-                      ['defect', '+ Defect'],
-                    ] as const
-                  ).map(([kind, label]) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      onClick={() => {
-                        setQuickAdd(kind);
-                        setShowAddMenu(false);
-                      }}
-                      className={`w-full text-left px-3 py-2 text-xs border-b ${tokens.border} last:border-b-0 hover:opacity-80 cursor-pointer`}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickAdd('expense');
+                      setShowAddMenu(false);
+                    }}
+                    className={`w-full text-left px-3 py-2.5 text-xs border-b ${tokens.border} ${tokens.hoverRow} cursor-pointer flex items-center gap-2`}
+                  >
+                    <Receipt className="w-3.5 h-3.5" />
+                    <span>Log Expense</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickAdd('income');
+                      setShowAddMenu(false);
+                    }}
+                    className={`w-full text-left px-3 py-2.5 text-xs border-b ${tokens.border} ${tokens.hoverRow} cursor-pointer flex items-center gap-2`}
+                  >
+                    <ArrowDownLeft className="w-3.5 h-3.5" />
+                    <span>Log Income</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickAdd('defect');
+                      setShowAddMenu(false);
+                    }}
+                    className={`w-full text-left px-3 py-2.5 text-xs ${tokens.hoverRow} cursor-pointer flex items-center gap-2`}
+                  >
+                    <Bug className="w-3.5 h-3.5" />
+                    <span>Report Defect</span>
+                  </button>
                 </div>
               )}
 
               <button
                 type="button"
                 onClick={() => navigate({ section: 'system', tab: 'settings' })}
-                className={`px-2.5 py-1.5 text-xs rounded ${tokens.badge} cursor-pointer`}
+                className={`px-2.5 py-1.5 text-xs inline-flex items-center gap-1.5 ${
+                  backupState.overdue ? tokens.badgeStrong : tokens.badge
+                } cursor-pointer`}
               >
-                {backupBadgeText}
+                {backupState.overdue ? (
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                ) : (
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                )}
+                <span>{backupState.text}</span>
               </button>
 
               {data.settings?.passcodeHash && (
                 <button
                   type="button"
                   onClick={() => setUnlocked(false)}
-                  className={`px-2.5 py-1.5 text-xs rounded ${tokens.btnSecondary} cursor-pointer`}
+                  className={`px-2.5 py-1.5 text-xs ${tokens.btnSecondary} cursor-pointer`}
                 >
-                  Lock
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Lock</span>
                 </button>
               )}
 
               <button
                 type="button"
-                onClick={() => setDark((d) => !d)}
-                className={`px-2.5 py-1.5 text-xs rounded ${tokens.btnSecondary} cursor-pointer`}
+                onClick={toggleTheme}
+                aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+                className={`px-2.5 py-1.5 text-xs ${tokens.btnSecondary} cursor-pointer`}
               >
-                {dark ? 'Light' : 'Dark'}
+                {dark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                <span>{dark ? 'Light' : 'Dark'}</span>
               </button>
             </div>
           </header>
 
-          {activeDbName() !== MAIN_DB && (
+          {activeDraft && (
             <div className="px-4 py-2 text-xs font-semibold bg-amber-300 text-black no-print">
-              DRAFT: {listDrafts().find((d) => d.id === activeDbName())?.name} · Main is not affected ·{' '}
+              DRAFT: {activeDraft.name} · Main is not affected ·{' '}
               <button
                 type="button"
                 className="underline cursor-pointer"
@@ -502,10 +621,13 @@ export function App() {
           {/* Section Header + Tabs */}
           <div className={`no-print border-b ${tokens.border} px-4 sm:px-6 pt-4`}>
             <div className="max-w-7xl mx-auto">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <h1 className="text-lg font-semibold tracking-tight">
-                  {currentSection.label}
-                </h1>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2.5">
+                <div>
+                  <h1 className="text-lg font-semibold tracking-tight">
+                    {currentSection.label}
+                  </h1>
+                  <p className={`text-xs ${tokens.muted}`}>{SECTION_SUBTITLES[route.section]}</p>
+                </div>
               </div>
 
               <div
@@ -540,11 +662,9 @@ export function App() {
 
           {/* Screen Body */}
           <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto min-w-0">
-            {data.loading && (
-              <p className={`text-xs ${tokens.muted}`}>Loading studio records...</p>
-            )}
+            {data.loading && <DashboardSkeleton />}
             {data.error && (
-              <div className={`p-4 border rounded ${tokens.surface} text-xs`}>
+              <div className={`p-4 border rounded-xl ${tokens.surface} text-xs`}>
                 {data.error}
               </div>
             )}
@@ -724,6 +844,21 @@ export function App() {
           stages={data.stages}
           assets={data.assets}
           people={data.people}
+        />
+
+        <CommandPalette
+          open={commandOpen}
+          onClose={() => setCommandOpen(false)}
+          people={data.people}
+          assets={data.assets}
+          hardwareCartItems={data.hardwareCartItems}
+          expenses={data.expenses}
+          defects={data.defects}
+          runningCosts={data.runningCosts}
+          onNavigate={navigateToTarget}
+          onQuickAdd={(kind) => setQuickAdd(kind)}
+          onToggleTheme={toggleTheme}
+          dark={dark}
         />
       </div>
     </ThemeContext.Provider>

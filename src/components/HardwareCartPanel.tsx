@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Check, Copy, Download, Plus, RefreshCw } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Modal } from './Modal';
 import { ReadOnlyField } from './ReadOnlyField';
@@ -18,6 +19,7 @@ import type {
   StudioSettings,
 } from '../types/models';
 import { exportCsvFile } from '../utils/csv';
+import { notify } from '../utils/feedback';
 import {
   formatDateDDMMMYYYY,
   formatINR,
@@ -268,6 +270,10 @@ export function HardwareCartPanel({
       };
       if (selected) {
         await studioDb.updateHardwareCartItem(selected.id, payload);
+        notify.success(
+          'Hardware item updated',
+          `${payload.componentName} · Ex-GST ${formatINR(payload.unitPrice)}`,
+        );
         setSelected(null);
         setIsEditing(false);
       } else {
@@ -276,6 +282,10 @@ export function HardwareCartPanel({
           status: 'draft',
           linkedExpenseId: null,
         });
+        notify.success(
+          'Added to hardware cart',
+          `${payload.componentName} · Ex-GST ${formatINR(payload.unitPrice)}`,
+        );
         setShowAdd(false);
       }
       onRefresh();
@@ -288,6 +298,11 @@ export function HardwareCartPanel({
     setError('');
     try {
       await studioDb.transitionHardwareCartStatus(item.id, nextStatus, today);
+      if (nextStatus === 'received') {
+        notify.success('Received & logged to ledger', item.componentName);
+      } else {
+        notify.info(`Marked ${STATUS_LABELS[nextStatus]}`, item.componentName);
+      }
       onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update item status.');
@@ -464,32 +479,36 @@ export function HardwareCartPanel({
             type="button"
             onClick={async () => {
               await studioDb.syncBaselineHardwareCart(false);
+              notify.success('Synced 52 manifest parts', 'Missing baseline components added cleanly.');
               onRefresh();
             }}
-            className={`px-3 py-1.5 text-xs rounded ${t.btnSecondary} cursor-pointer`}
+            className={`px-3 py-1.5 text-xs ${t.btnSecondary} cursor-pointer`}
           >
-            Sync 52 Manifest Parts
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Sync 52 Manifest Parts</span>
           </button>
           <button
             type="button"
             onClick={handleExportCsv}
-            className={`px-3 py-1.5 text-xs rounded ${t.btnSecondary} cursor-pointer`}
+            className={`px-3 py-1.5 text-xs ${t.btnSecondary} cursor-pointer`}
           >
-            Export CSV
+            <Download className="w-3.5 h-3.5" />
+            <span>Export CSV</span>
           </button>
           <button
             type="button"
             onClick={openAdd}
-            className={`px-3 py-1.5 text-xs rounded ${t.btnPrimary} cursor-pointer`}
+            className={`px-3 py-1.5 text-xs ${t.btnPrimary} cursor-pointer`}
           >
-            + Add to Cart
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add to Cart</span>
           </button>
         </div>
       </div>
 
-      {error && <div className={`p-3 border rounded ${t.surface} text-xs underline`}>{error}</div>}
+      {error && <div className={`p-3 border rounded-xl ${t.surface} text-xs underline`}>{error}</div>}
 
-      <div className={`border rounded ${t.surface} overflow-x-auto`}>
+      <div className={`border rounded-xl ${t.surface} overflow-x-auto shadow-xs`}>
         <table className="w-full text-xs">
           <thead>
             <tr className={t.tableHeader}>
@@ -509,7 +528,7 @@ export function HardwareCartPanel({
               <tr
                 key={item.id}
                 onClick={() => openItem(item)}
-                className={`border-b ${t.border} last:border-b-0 cursor-pointer hover:opacity-85`}
+                className={`border-b ${t.border} last:border-b-0 cursor-pointer ${t.hoverRow}`}
               >
                 <td className="py-2.5 px-3">
                   <div className="flex items-start justify-between gap-2">
@@ -520,12 +539,23 @@ export function HardwareCartPanel({
                         e.stopPropagation();
                         void navigator.clipboard?.writeText(item.componentName);
                         setCopiedId(item.id);
+                        notify.info('Copied part name', item.componentName);
                         setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1500);
                       }}
-                      className={`px-1.5 py-0.5 text-[10px] rounded shrink-0 ${t.btnSecondary} cursor-pointer`}
+                      className={`px-1.5 py-0.5 text-[10px] shrink-0 ${t.btnSecondary} cursor-pointer`}
                       title="Copy exact part name to search online"
                     >
-                      {copiedId === item.id ? 'Copied' : 'Copy'}
+                      {copiedId === item.id ? (
+                        <>
+                          <Check className="w-3 h-3" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>Copy</span>
+                        </>
+                      )}
                     </button>
                   </div>
                   <p className={`text-[11px] ${t.muted}`}>

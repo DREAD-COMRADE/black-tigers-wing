@@ -31,6 +31,7 @@ import {
   paiseToInr,
 } from '../utils/format';
 import { CATEGORY_LOCKED_TOTALS } from '../budgetModel/data/manifest';
+import { notify } from '../utils/feedback';
 import { PDF_STAGE_ALLOCATIONS } from '../utils/studioPlan';
 import { useBeforeUnloadWarning } from '../utils/useUnsavedChanges';
 
@@ -154,6 +155,7 @@ export function FundingPlanScreen({
       planExtras: { ...planExtras, section5Allowances: updated },
     });
     setEditingAllowance(null);
+    notify.success('Allowance updated', editingAllowance.label);
     onRefresh();
   }
 
@@ -168,6 +170,7 @@ export function FundingPlanScreen({
       },
     });
     setEditingCapital(false);
+    notify.success('Deposits & refresh cap updated');
     onRefresh();
   }
 
@@ -213,6 +216,7 @@ export function FundingPlanScreen({
     });
     setIsEditing(false);
     setSelectedStage(null);
+    notify.success('Funding stage updated', selectedStage.name);
     onRefresh();
   }
 

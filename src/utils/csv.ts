@@ -1,5 +1,6 @@
 import type { Attachment } from '../types/models';
 import { createId } from '../db/studioDb';
+import { notify } from './feedback';
 
 export function escapeCsvCell(value: unknown): string {
   const str = value === null || value === undefined ? '' : String(value);
@@ -30,6 +31,7 @@ export function downloadTextFile(filename: string, content: string, mimeType: st
 export function exportCsvFile(filename: string, headers: string[], rows: unknown[][]): void {
   const csv = buildCsv(headers, rows);
   downloadTextFile(filename, csv, 'text/csv;charset=utf-8;');
+  notify.success('CSV exported', filename);
 }
 
 export async function readFileAsAttachment(file: File): Promise<Attachment> {

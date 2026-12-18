@@ -3,6 +3,7 @@ import { studioDb } from '../db/studioDb';
 import type { Asset, DefectSeverity, IncomeType, Person, Stage } from '../types/models';
 import { inrToPaise } from '../utils/format';
 import { readFileAsAttachment } from '../utils/csv';
+import { notify } from '../utils/feedback';
 import { Modal } from './Modal';
 import { useTheme } from './ThemeContext';
 
@@ -121,6 +122,13 @@ export function QuickAddModal({
         });
       }
 
+      if (kind === 'expense') {
+        notify.success('Expense logged', `${vendor.trim()} (${category})`);
+      } else if (kind === 'income') {
+        notify.success('Income logged', incomeSource.trim());
+      } else if (kind === 'defect') {
+        notify.success('Defect reported', defectTitle.trim());
+      }
       onSaved();
       onClose();
     } catch (err) {

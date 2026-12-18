@@ -27,6 +27,7 @@ import {
   validateArtCandidateSelection,
 } from '../utils/artSpecializations';
 import { formatDateDDMMMYYYY, formatINR, inrToPaise, paiseToInr } from '../utils/format';
+import { notify } from '../utils/feedback';
 import { calculateAnnualGratuityProvision } from '../calculations/payroll';
 import { useBeforeUnloadWarning } from '../utils/useUnsavedChanges';
 
@@ -188,6 +189,7 @@ export function PeopleScreen({
         notes: editDraft.notes,
       });
       setEditing(false);
+      notify.success('Profile updated', editDraft.name.trim());
       onRefresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to save person.');
@@ -245,6 +247,7 @@ export function PeopleScreen({
           : {}),
       });
       setShowAddModal(false);
+      notify.success('Team member added', newName.trim());
       setNewName('');
       setNewRole('');
       setNewLegacyRole('');
@@ -278,6 +281,7 @@ export function PeopleScreen({
       setAdvAmountInr('');
       setAdvRecoveryInr('');
       setAdvNotes('');
+      notify.success('Salary advance issued', selectedPerson.name);
       onRefresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to create advance.');
@@ -1403,6 +1407,7 @@ export function PeopleScreen({
           try {
             const { code } = await studioDb.issueOfficialEmployeeId(selectedPerson.id);
             setEditDraft({ ...editDraft, employeeCode: code });
+            notify.success('Official Black Tiger ID issued', code);
             onRefresh();
           } catch (err) {
             setFormError(err instanceof Error ? err.message : 'Unable to issue ID.');

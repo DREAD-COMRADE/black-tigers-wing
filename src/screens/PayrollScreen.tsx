@@ -16,6 +16,7 @@ import type {
   StudioSettings,
 } from '../types/models';
 import { exportCsvFile } from '../utils/csv';
+import { notify } from '../utils/feedback';
 import {
   formatDateDDMMMYYYY,
   formatINR,
@@ -106,6 +107,7 @@ export function PayrollScreen({
     setError('');
     try {
       await studioDb.generatePayrollDraft(selectedMonth, {}, { applyRetention });
+      notify.success('Payroll draft generated', formatMonthMMMYYYY(selectedMonth));
       onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to generate payroll draft.');
@@ -117,6 +119,7 @@ export function PayrollScreen({
     setError('');
     try {
       await studioDb.approvePayrollRun(activeRun.id);
+      notify.success('Payroll run approved', formatMonthMMMYYYY(selectedMonth));
       onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to approve payroll.');
@@ -131,6 +134,7 @@ export function PayrollScreen({
       await studioDb.markPayrollRunPaid(activeRun.id, paidDate, paymentRef);
       setShowPayModal(false);
       setPaymentRef('');
+      notify.success('Payroll marked paid', formatMonthMMMYYYY(selectedMonth));
       onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to mark payroll paid.');
@@ -190,6 +194,7 @@ export function PayrollScreen({
       });
       setIsEditingSlip(false);
       setSelectedSlip(null);
+      notify.success('Payslip updated');
       onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update payslip.');
@@ -210,6 +215,7 @@ export function PayrollScreen({
       setAdjTarget(null);
       setAdjReason('');
       setAdjNetInr('0');
+      notify.success('Adjustment added');
       onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create adjustment.');

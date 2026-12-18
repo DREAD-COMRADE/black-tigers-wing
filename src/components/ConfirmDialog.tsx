@@ -1,3 +1,4 @@
+import { AlertTriangle } from 'lucide-react';
 import { Modal } from './Modal';
 import { useTheme } from './ThemeContext';
 
@@ -23,20 +24,27 @@ export function ConfirmDialog({
   const t = useTheme();
   return (
     <Modal open={open} title={title} onClose={onCancel} maxWidth="max-w-md">
-      <div className="space-y-4 text-sm">
-        <p className={`text-xs leading-relaxed ${t.muted}`}>{message}</p>
+      <div className="space-y-5 text-sm">
+        <div className="flex items-start gap-3">
+          <div
+            className={`shrink-0 h-9 w-9 rounded-lg border flex items-center justify-center ${t.surfaceMuted}`}
+          >
+            <AlertTriangle className="w-4 h-4" />
+          </div>
+          <p className={`text-xs leading-relaxed pt-1 ${t.muted}`}>{message}</p>
+        </div>
         <div className="flex justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className={`px-3 py-1.5 text-xs rounded ${t.btnSecondary} cursor-pointer`}
+            className={`px-3 py-1.5 text-xs ${t.btnSecondary} cursor-pointer`}
           >
             {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`px-4 py-1.5 text-xs rounded ${t.btnPrimary} cursor-pointer`}
+            className={`px-4 py-1.5 text-xs ${t.btnPrimary} cursor-pointer`}
           >
             {confirmLabel}
           </button>
