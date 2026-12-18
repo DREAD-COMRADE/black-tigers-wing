@@ -1,7 +1,7 @@
 import type { PayrollRoleLocked } from './types';
 
 export const PAYROLL_ROLES_LOCKED: PayrollRoleLocked[] = [
-  { id: 'role_01', role: 'Game Director (founder)', isDirector: true, hardwareTier: '3A Direction & Design', monthlyGrossInr: 90000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
+  { id: 'role_01', role: 'Game Director', isDirector: true, hardwareTier: '3A Direction & Design', monthlyGrossInr: 90000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
   { id: 'role_02', role: 'Lead Gameplay Programmer', isDirector: false, hardwareTier: '2 Gameplay Programming', monthlyGrossInr: 90000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
   { id: 'role_03', role: 'Senior 3D Generalist', isDirector: false, hardwareTier: '1 Heavy 3D & Level', monthlyGrossInr: 70000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
   { id: 'role_04', role: '3D Generalist', isDirector: false, hardwareTier: '1 Heavy 3D & Level', monthlyGrossInr: 45000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },

@@ -101,7 +101,7 @@ export function createDefaultPlanExtras(): StudioPlanExtras {
     meritPoolPercent: 9,
     performanceTiers: DEFAULT_PERFORMANCE_TIERS,
     hardwareCartAllocatedBudget: inrToPaise(5821938),
-    specVersion: '2026-12-18-audit-links',
+    specVersion: '2026-12-18-director-label',
     section5Allowances: [
       {
         id: 's5_mkt',

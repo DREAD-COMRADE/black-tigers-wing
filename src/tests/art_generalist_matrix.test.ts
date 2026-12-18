@@ -58,7 +58,8 @@ describe('3D Generalist Art Team Structure & 9-Tag Specialization Matrix', () =>
     expect(byId.get('per_10')!.legacyRole).toBe('Rigging Artist');
     expect(byId.get('per_10')!.monthlyGross).toBe(inrToPaise(45000));
 
-    // Also verify rebalanced non-Art seats requested by founder
+    // Also verify rebalanced non-Art seats
+    expect(byId.get('per_01')!.name).toBe('Game Director');
     expect(byId.get('per_01')!.monthlyGross).toBe(inrToPaise(90000)); // Game Director
     expect(byId.get('per_05')!.monthlyGross).toBe(inrToPaise(50000)); // Mid Gameplay Programmer
     expect(byId.get('per_06')!.monthlyGross).toBe(inrToPaise(50000)); // Junior Gameplay Programmer
@@ -130,7 +131,7 @@ describe('3D Generalist Art Team Structure & 9-Tag Specialization Matrix', () =>
     const settings = await upgradedDb.getSettings();
     const people = await upgradedDb.listPeople();
 
-    expect(settings.planExtras.specVersion).toBe('2026-12-18-audit-links');
+    expect(settings.planExtras.specVersion).toBe('2026-12-18-director-label');
     expect(settings.employeeDirectory.roles['Senior 3D Generalist']).toBe('SGE');
     expect(settings.employeeDirectory.roles['3D Generalist']).toBe('TDG');
     expect(people.find((p) => p.id === 'per_03')!.role).toBe('Senior 3D Generalist');

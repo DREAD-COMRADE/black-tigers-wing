@@ -88,7 +88,7 @@ interface TeamTemplate {
 }
 
 const ROLE_DEPT_MAP: Record<string, string> = {
-  'Game Director (founder)': 'Direction',
+  'Game Director': 'Direction',
   'Lead Gameplay Programmer': 'Programming',
   'Senior 3D Generalist': 'Art',
   '3D Generalist': 'Art',
@@ -101,7 +101,7 @@ const ROLE_DEPT_MAP: Record<string, string> = {
 };
 
 const ROLE_CLEAN_NAME_MAP: Record<string, { role: string; name: string }> = {
-  'Game Director (founder)': { role: 'Game Director', name: 'Game Director (Founder)' },
+  'Game Director': { role: 'Game Director', name: 'Game Director' },
   'Lead Gameplay Programmer': { role: 'Lead Gameplay Programmer', name: 'Lead Gameplay Programmer' },
   'Senior 3D Generalist': { role: 'Senior 3D Generalist', name: 'Senior 3D Generalist' },
   '3D Generalist': { role: '3D Generalist', name: '3D Generalist' },

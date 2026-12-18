@@ -63,7 +63,7 @@ import {
 } from '../utils/employeeId';
 import { DEFAULT_PERFORMANCE_TIERS, createDefaultPlanExtras } from '../utils/studioPlan';
 
-const CURRENT_SPEC_VERSION = '2026-12-18-audit-links';
+const CURRENT_SPEC_VERSION = '2026-12-18-director-label';
 
 const REBALANCED_GROSS_UPGRADE_INR: Record<
   string,
@@ -223,6 +223,11 @@ export class StudioDatabase {
               ...nextPerson,
               monthlyGross: salaryUpgrade.nextAmountInr * 100,
             };
+            changed = true;
+          }
+
+          if (p.id === 'per_01' && p.name === 'Game Director (Founder)') {
+            nextPerson = { ...nextPerson, name: 'Game Director' };
             changed = true;
           }
 
