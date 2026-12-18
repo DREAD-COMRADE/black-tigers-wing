@@ -304,6 +304,8 @@ export const hardwareCartItemSchema = z.object({
   vendorName: z.string(),
   productLink: z.string(),
   unitPrice: paiseSchema,
+  unitPriceIncGst: paiseSchema.optional(),
+  priceInputMode: z.enum(['inc_gst', 'ex_gst']).optional(),
   gstPercent: z.number().min(0).max(50),
   quantity: z.number().int().min(1),
   quoteValidUntil: isoDateSchema.nullable(),

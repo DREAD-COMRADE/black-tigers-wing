@@ -171,8 +171,82 @@ export function calculateRunwayMonths(params: {
   return { months, monthlyBurn: monthlySpend, basis };
 }
 
+export interface TaxSplitResult {
+  exGst: Paise;
+  gst: Paise;
+  incGst: Paise;
+}
+
+/** Splits an all-taxes-inclusive amount into Ex-GST and GST components without rounding drift. */
+export function splitInclusiveTaxAmount(inclusiveTotal: Paise, gstPercent: number): TaxSplitResult {
+  if (inclusiveTotal <= 0) {
+    return { exGst: 0, gst: 0, incGst: 0 };
+  }
+  const safeRate = Math.max(0, gstPercent);
+  if (safeRate === 0) {
+    return { exGst: inclusiveTotal, gst: 0, incGst: inclusiveTotal };
+  }
+  const exGst = Math.round(inclusiveTotal / (1 + safeRate / 100));
+  const gst = inclusiveTotal - exGst;
+  return { exGst, gst, incGst: inclusiveTotal };
+}
+
+/** Computes GST and total inclusive amount from an Ex-GST base amount. */
+export function addExclusiveTaxAmount(exGstTotal: Paise, gstPercent: number): TaxSplitResult {
+  if (exGstTotal <= 0) {
+    return { exGst: 0, gst: 0, incGst: 0 };
+  }
+  const safeRate = Math.max(0, gstPercent);
+  const gst = Math.round((exGstTotal * safeRate) / 100);
+  return { exGst: exGstTotal, gst, incGst: exGstTotal + gst };
+}
+
+export interface HardwareCartLineAmounts {
+  unitExGst: Paise;
+  unitGst: Paise;
+  unitIncGst: Paise;
+  lineSubtotalExGst: Paise;
+  lineGst: Paise;
+  lineTotalCashOut: Paise;
+}
+
+/** Resolves unit and line-level Ex-GST, GST, and Inc-GST amounts for either price entry mode. */
+export function computeHardwareCartLineAmounts(
+  item: Pick<
+    HardwareCartItem,
+    'unitPrice' | 'unitPriceIncGst' | 'priceInputMode' | 'gstPercent' | 'quantity'
+  >,
+): HardwareCartLineAmounts {
+  const qty = Math.max(1, item.quantity);
+  if (item.priceInputMode === 'inc_gst' && item.unitPriceIncGst !== undefined) {
+    const unitSplit = splitInclusiveTaxAmount(item.unitPriceIncGst, item.gstPercent);
+    const lineSplit = splitInclusiveTaxAmount(item.unitPriceIncGst * qty, item.gstPercent);
+    return {
+      unitExGst: unitSplit.exGst,
+      unitGst: unitSplit.gst,
+      unitIncGst: unitSplit.incGst,
+      lineSubtotalExGst: lineSplit.exGst,
+      lineGst: lineSplit.gst,
+      lineTotalCashOut: lineSplit.incGst,
+    };
+  }
+  const unitAdded = addExclusiveTaxAmount(item.unitPrice, item.gstPercent);
+  const lineAdded = addExclusiveTaxAmount(item.unitPrice * qty, item.gstPercent);
+  return {
+    unitExGst: unitAdded.exGst,
+    unitGst: unitAdded.gst,
+    unitIncGst: unitAdded.incGst,
+    lineSubtotalExGst: lineAdded.exGst,
+    lineGst: lineAdded.gst,
+    lineTotalCashOut: lineAdded.incGst,
+  };
+}
+
 export interface HardwareCartLineMath {
   item: HardwareCartItem;
+  unitExGst: Paise;
+  unitGst: Paise;
+  unitIncGst: Paise;
   lineSubtotalExGst: Paise;
   lineGst: Paise;
   lineTotalCashOut: Paise;
@@ -203,15 +277,17 @@ export function calculateHardwareCartSummary(params: {
   const lines: HardwareCartLineMath[] = params.items
     .filter((i) => !i.archived)
     .map((item) => {
-      const lineSubtotalExGst = item.unitPrice * item.quantity;
-      const lineGst = Math.round((lineSubtotalExGst * item.gstPercent) / 100);
-      const lineTotalCashOut = lineSubtotalExGst + lineGst;
+      const amounts = computeHardwareCartLineAmounts(item);
       const isExpired = Boolean(
         item.quoteValidUntil &&
           item.quoteValidUntil < params.todayIso &&
           (item.status === 'draft' || item.status === 'quote_locked'),
       );
-      return { item, lineSubtotalExGst, lineGst, lineTotalCashOut, isExpired };
+      return {
+        item,
+        ...amounts,
+        isExpired,
+      };
     });
 
   const draftSubtotalExGst = lines

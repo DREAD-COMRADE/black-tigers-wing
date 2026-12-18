@@ -3,13 +3,18 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { Modal } from './Modal';
 import { ReadOnlyField } from './ReadOnlyField';
 import { useTheme } from './ThemeContext';
-import { calculateHardwareCartSummary } from '../calculations/finance';
+import {
+  calculateHardwareCartSummary,
+  computeHardwareCartLineAmounts,
+  splitInclusiveTaxAmount,
+} from '../calculations/finance';
 import { studioDb } from '../db/studioDb';
 import type {
   Expense,
   HardwareCartCategory,
   HardwareCartItem,
   HardwareCartStatus,
+  HardwarePriceInputMode,
   StudioSettings,
 } from '../types/models';
 import { exportCsvFile } from '../utils/csv';
@@ -51,6 +56,18 @@ const STATUS_LABELS: Record<HardwareCartStatus, string> = {
   received: 'Received (Logged)',
 };
 
+function extractVendorFromUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  try {
+    const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const host = new URL(normalized).hostname.replace(/^www\./i, '');
+    return host.includes('.') ? host : '';
+  } catch {
+    return '';
+  }
+}
+
 export function HardwareCartPanel({
   items,
   expenses,
@@ -89,7 +106,10 @@ export function HardwareCartPanel({
   const [category, setCategory] = useState<HardwareCartCategory>('gpu');
   const [vendorName, setVendorName] = useState('');
   const [productLink, setProductLink] = useState('');
-  const [unitPriceInr, setUnitPriceInr] = useState('0');
+  const [priceMode, setPriceMode] = useState<HardwarePriceInputMode>('inc_gst');
+  const [priceInputInr, setPriceInputInr] = useState('0');
+  const [initialPriceInputInr, setInitialPriceInputInr] = useState('0');
+  const [initialPriceMode, setInitialPriceMode] = useState<HardwarePriceInputMode>('inc_gst');
   const [gstPercent, setGstPercent] = useState('18');
   const [quantity, setQuantity] = useState('1');
   const [quoteValidUntil, setQuoteValidUntil] = useState('');
@@ -120,7 +140,8 @@ export function HardwareCartPanel({
         category !== selected.category ||
         vendorName.trim() !== selected.vendorName ||
         productLink.trim() !== selected.productLink ||
-        inrToPaise(Number(unitPriceInr || 0)) !== selected.unitPrice ||
+        priceInputInr !== initialPriceInputInr ||
+        priceMode !== initialPriceMode ||
         Number(gstPercent || 0) !== selected.gstPercent ||
         Math.max(1, Number(quantity || 1)) !== selected.quantity ||
         (quoteValidUntil || null) !== selected.quoteValidUntil ||
@@ -145,7 +166,10 @@ export function HardwareCartPanel({
       setCategory('gpu');
       setVendorName('');
       setProductLink('');
-      setUnitPriceInr('0');
+      setPriceMode('inc_gst');
+      setPriceInputInr('0');
+      setInitialPriceInputInr('0');
+      setInitialPriceMode('inc_gst');
       setGstPercent('18');
       setQuantity('1');
       setQuoteValidUntil('');
@@ -153,16 +177,36 @@ export function HardwareCartPanel({
       setNotes('');
       return;
     }
+    const mode: HardwarePriceInputMode = item.priceInputMode ?? 'inc_gst';
+    const amounts = computeHardwareCartLineAmounts(item);
+    const displayedPriceStr = String(
+      paiseToInr(mode === 'inc_gst' ? amounts.unitIncGst : amounts.unitExGst),
+    );
     setComponentName(item.componentName);
     setCategory(item.category);
     setVendorName(item.vendorName);
     setProductLink(item.productLink);
-    setUnitPriceInr(String(paiseToInr(item.unitPrice)));
+    setPriceMode(mode);
+    setPriceInputInr(displayedPriceStr);
+    setInitialPriceInputInr(displayedPriceStr);
+    setInitialPriceMode(mode);
     setGstPercent(String(item.gstPercent));
     setQuantity(String(item.quantity));
     setQuoteValidUntil(item.quoteValidUntil ?? '');
     setBudgetYear(String(item.budgetYear));
     setNotes(item.notes);
+  }
+
+  function switchPriceMode(nextMode: HardwarePriceInputMode) {
+    if (nextMode === priceMode) return;
+    const rate = Math.max(0, Math.min(50, Number(gstPercent || 0)));
+    const enteredPaise = inrToPaise(Number(priceInputInr || 0));
+    const convertedPaise =
+      nextMode === 'inc_gst'
+        ? Math.round(enteredPaise * (1 + rate / 100))
+        : splitInclusiveTaxAmount(enteredPaise, rate).exGst;
+    setPriceMode(nextMode);
+    setPriceInputInr(String(paiseToInr(convertedPaise)));
   }
 
   function openItem(item: HardwareCartItem) {
@@ -182,14 +226,42 @@ export function HardwareCartPanel({
     e.preventDefault();
     setError('');
     try {
+      const rate = Math.max(0, Math.min(50, Number(gstPercent || 0)));
+      const qty = Math.max(1, Math.round(Number(quantity || 1)));
+      const trimmedLink = productLink.trim();
+      const resolvedVendor = vendorName.trim() || extractVendorFromUrl(trimmedLink);
+      const priceTouched =
+        !selected ||
+        priceInputInr !== initialPriceInputInr ||
+        priceMode !== initialPriceMode ||
+        rate !== selected.gstPercent;
+
+      const enteredPaise = inrToPaise(Number(priceInputInr || 0));
+      let unitPrice = selected?.unitPrice ?? enteredPaise;
+      let unitPriceIncGst = selected?.unitPriceIncGst;
+      let savedMode: HardwarePriceInputMode | undefined = selected?.priceInputMode;
+
+      if (priceTouched) {
+        savedMode = priceMode;
+        if (priceMode === 'inc_gst') {
+          unitPriceIncGst = enteredPaise;
+          unitPrice = splitInclusiveTaxAmount(enteredPaise, rate).exGst;
+        } else {
+          unitPrice = enteredPaise;
+          unitPriceIncGst = Math.round(enteredPaise * (1 + rate / 100));
+        }
+      }
+
       const payload = {
         componentName: componentName.trim(),
         category,
-        vendorName: vendorName.trim(),
-        productLink: productLink.trim(),
-        unitPrice: inrToPaise(Number(unitPriceInr || 0)),
-        gstPercent: Math.max(0, Math.min(50, Number(gstPercent || 0))),
-        quantity: Math.max(1, Math.round(Number(quantity || 1))),
+        vendorName: resolvedVendor,
+        productLink: trimmedLink,
+        unitPrice,
+        ...(unitPriceIncGst !== undefined ? { unitPriceIncGst } : {}),
+        ...(savedMode ? { priceInputMode: savedMode } : {}),
+        gstPercent: rate,
+        quantity: qty,
         quoteValidUntil: quoteValidUntil || null,
         budgetYear: Math.max(1, Math.min(10, Math.round(Number(budgetYear || 1)))),
         notes,
@@ -230,7 +302,9 @@ export function HardwareCartPanel({
         'Category',
         'Vendor',
         'Link',
+        'Price Entry Mode',
         'Unit Price Ex-GST (INR)',
+        'Unit Price Inc-GST (INR)',
         'Qty',
         'GST %',
         'Subtotal Ex-GST (INR)',
@@ -244,7 +318,9 @@ export function HardwareCartPanel({
         l.item.category,
         l.item.vendorName,
         l.item.productLink,
-        paiseToInr(l.item.unitPrice),
+        l.item.priceInputMode === 'inc_gst' ? 'Store Inc-GST' : 'Ex-GST Quote',
+        paiseToInr(l.unitExGst),
+        paiseToInr(l.unitIncGst),
         l.item.quantity,
         l.item.gstPercent,
         paiseToInr(l.lineSubtotalExGst),
@@ -256,8 +332,21 @@ export function HardwareCartPanel({
     );
   }
 
-  const formSubtotal = inrToPaise(Number(unitPriceInr || 0)) * Math.max(1, Number(quantity || 1));
-  const formGst = Math.round((formSubtotal * Math.max(0, Number(gstPercent || 0))) / 100);
+  const formLiveAmounts = useMemo(() => {
+    const rate = Math.max(0, Math.min(50, Number(gstPercent || 0)));
+    const qty = Math.max(1, Math.round(Number(quantity || 1)));
+    const enteredPaise = inrToPaise(Number(priceInputInr || 0));
+    return computeHardwareCartLineAmounts({
+      unitPrice:
+        priceMode === 'ex_gst'
+          ? enteredPaise
+          : splitInclusiveTaxAmount(enteredPaise, rate).exGst,
+      unitPriceIncGst: priceMode === 'inc_gst' ? enteredPaise : undefined,
+      priceInputMode: priceMode,
+      gstPercent: rate,
+      quantity: qty,
+    });
+  }, [priceInputInr, priceMode, gstPercent, quantity]);
 
   return (
     <div className="space-y-4">
@@ -404,8 +493,8 @@ export function HardwareCartPanel({
         <table className="w-full text-xs">
           <thead>
             <tr className={t.tableHeader}>
-              <th className="py-2.5 px-3 text-left">Component & Vendor</th>
-              <th className="py-2.5 px-3 text-right">Unit Ex-GST</th>
+              <th className="py-2.5 px-3 text-left">Component &amp; Vendor</th>
+              <th className="py-2.5 px-3 text-right">Unit (Ex / Inc GST)</th>
               <th className="py-2.5 px-3 text-right">Qty</th>
               <th className="py-2.5 px-3 text-right">Subtotal Ex-GST</th>
               <th className="py-2.5 px-3 text-right">GST</th>
@@ -416,7 +505,7 @@ export function HardwareCartPanel({
             </tr>
           </thead>
           <tbody>
-            {filteredLines.map(({ item, lineSubtotalExGst, lineGst, lineTotalCashOut, isExpired }) => (
+            {filteredLines.map(({ item, unitExGst, unitIncGst, lineSubtotalExGst, lineGst, lineTotalCashOut, isExpired }) => (
               <tr
                 key={item.id}
                 onClick={() => openItem(item)}
@@ -459,7 +548,12 @@ export function HardwareCartPanel({
                     )}
                   </p>
                 </td>
-                <td className="py-2.5 px-3 text-right font-mono">{formatINR(item.unitPrice)}</td>
+                <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap">
+                  <div>{formatINR(unitExGst)}</div>
+                  <div className={`text-[10px] ${t.muted}`}>
+                    Inc: {formatINR(unitIncGst)}
+                  </div>
+                </td>
                 <td className="py-2.5 px-3 text-right font-mono">{item.quantity}</td>
                 <td className="py-2.5 px-3 text-right font-mono font-semibold">
                   {formatINR(lineSubtotalExGst)}
@@ -577,37 +671,50 @@ export function HardwareCartPanel({
                 Edit
               </button>
             </div>
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
-              <ReadOnlyField label="Category" value={selected.category} />
-              <ReadOnlyField label="Vendor" value={selected.vendorName || '—'} />
-              <ReadOnlyField
-                label="Unit Price (Ex-GST)"
-                value={formatINR(selected.unitPrice)}
-                mono
-              />
-              <ReadOnlyField label="Quantity" value={String(selected.quantity)} mono />
-              <ReadOnlyField
-                label="Line Subtotal (Ex-GST)"
-                value={formatINR(selected.unitPrice * selected.quantity)}
-                mono
-              />
-              <ReadOnlyField
-                label={`GST (${selected.gstPercent}%)`}
-                value={formatINR(
-                  Math.round((selected.unitPrice * selected.quantity * selected.gstPercent) / 100),
-                )}
-                mono
-              />
-              <ReadOnlyField
-                label="Quote Valid Until"
-                value={selected.quoteValidUntil ? formatDateDDMMMYYYY(selected.quoteValidUntil) : '—'}
-              />
-              <ReadOnlyField
-                label="Product / Quote URL"
-                value={selected.productLink || '—'}
-              />
-              <ReadOnlyField label="Notes" value={selected.notes} span={2} />
-            </dl>
+            {(() => {
+              const selAmounts = computeHardwareCartLineAmounts(selected);
+              return (
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
+                  <ReadOnlyField label="Category" value={selected.category} />
+                  <ReadOnlyField label="Vendor" value={selected.vendorName || '—'} />
+                  <ReadOnlyField
+                    label="Unit Price (Ex-GST)"
+                    value={formatINR(selAmounts.unitExGst)}
+                    mono
+                  />
+                  <ReadOnlyField
+                    label={`Unit Price (Inc-GST · ${selected.gstPercent}%)`}
+                    value={`${formatINR(selAmounts.unitIncGst)} (GST ${formatINR(selAmounts.unitGst)})`}
+                    mono
+                  />
+                  <ReadOnlyField label="Quantity" value={String(selected.quantity)} mono />
+                  <ReadOnlyField
+                    label="Line Subtotal (Ex-GST)"
+                    value={formatINR(selAmounts.lineSubtotalExGst)}
+                    mono
+                  />
+                  <ReadOnlyField
+                    label={`Total GST (${selected.gstPercent}% Recoverable)`}
+                    value={formatINR(selAmounts.lineGst)}
+                    mono
+                  />
+                  <ReadOnlyField
+                    label="Total Cash Out (Inc-GST)"
+                    value={formatINR(selAmounts.lineTotalCashOut)}
+                    mono
+                  />
+                  <ReadOnlyField
+                    label="Quote Valid Until"
+                    value={selected.quoteValidUntil ? formatDateDDMMMYYYY(selected.quoteValidUntil) : '—'}
+                  />
+                  <ReadOnlyField
+                    label="Product / Quote URL"
+                    value={selected.productLink || '—'}
+                  />
+                  <ReadOnlyField label="Notes" value={selected.notes} span={2} />
+                </dl>
+              );
+            })()}
           </div>
         ) : (
           <form onSubmit={handleSave} className="space-y-3 text-sm">
@@ -637,13 +744,59 @@ export function HardwareCartPanel({
                   ))}
                 </select>
               </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium mb-1">
+                  Product / Store Link (auto-fills Vendor if empty)
+                </label>
+                <input
+                  type="url"
+                  value={productLink}
+                  onChange={(e) => {
+                    const nextLink = e.target.value;
+                    setProductLink(nextLink);
+                    if (!vendorName.trim()) {
+                      const detected = extractVendorFromUrl(nextLink);
+                      if (detected) setVendorName(detected);
+                    }
+                  }}
+                  placeholder="https://mdcomputers.in/..."
+                  className={`w-full px-3 py-1.5 rounded ${t.input}`}
+                />
+              </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Unit Price Ex-GST (₹)</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-medium">
+                    {priceMode === 'inc_gst'
+                      ? 'Online Store Price Inc-GST (₹)'
+                      : 'Vendor Quote Ex-GST (₹)'}
+                  </label>
+                  <div className="flex rounded overflow-hidden border border-zinc-700 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => switchPriceMode('inc_gst')}
+                      className={`px-2 py-0.5 cursor-pointer ${
+                        priceMode === 'inc_gst' ? t.tabActive : t.tabInactive
+                      }`}
+                    >
+                      Store Inc-GST
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchPriceMode('ex_gst')}
+                      className={`px-2 py-0.5 cursor-pointer ${
+                        priceMode === 'ex_gst' ? t.tabActive : t.tabInactive
+                      }`}
+                    >
+                      Ex-GST Quote
+                    </button>
+                  </div>
+                </div>
                 <input
                   type="number"
                   min={0}
-                  value={unitPriceInr}
-                  onChange={(e) => setUnitPriceInr(e.target.value)}
+                  step="0.01"
+                  value={priceInputInr}
+                  onChange={(e) => setPriceInputInr(e.target.value)}
                   className={`w-full px-3 py-1.5 rounded ${t.input}`}
                   required
                 />
@@ -666,7 +819,7 @@ export function HardwareCartPanel({
                     type="number"
                     min={0}
                     max={50}
-                    step="0.5"
+                    step="0.01"
                     value={gstPercent}
                     onChange={(e) => setGstPercent(e.target.value)}
                     className={`w-full px-3 py-1.5 rounded ${t.input}`}
@@ -674,12 +827,12 @@ export function HardwareCartPanel({
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Vendor</label>
+                <label className="block text-xs font-medium mb-1">Vendor / Website</label>
                 <input
                   type="text"
                   value={vendorName}
                   onChange={(e) => setVendorName(e.target.value)}
-                  placeholder="MDComputers / Vedant / Local"
+                  placeholder="mdcomputers.in / vedantcomputers.com"
                   className={`w-full px-3 py-1.5 rounded ${t.input}`}
                 />
               </div>
@@ -689,16 +842,6 @@ export function HardwareCartPanel({
                   type="date"
                   value={quoteValidUntil}
                   onChange={(e) => setQuoteValidUntil(e.target.value)}
-                  className={`w-full px-3 py-1.5 rounded ${t.input}`}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium mb-1">Product / Quote Link</label>
-                <input
-                  type="url"
-                  value={productLink}
-                  onChange={(e) => setProductLink(e.target.value)}
-                  placeholder="https://..."
                   className={`w-full px-3 py-1.5 rounded ${t.input}`}
                 />
               </div>
@@ -713,10 +856,17 @@ export function HardwareCartPanel({
               />
             </div>
 
-            <div className={`p-3 border rounded ${t.surfaceMuted} text-xs flex flex-wrap justify-between gap-2`}>
-              <span>Subtotal Ex-GST: <strong className="font-mono">{formatINR(formSubtotal)}</strong></span>
-              <span>Recoverable GST: <strong className="font-mono">{formatINR(formGst)}</strong></span>
-              <span>Cash Out Total: <strong className="font-mono">{formatINR(formSubtotal + formGst)}</strong></span>
+            <div className={`p-3 border rounded ${t.surfaceMuted} text-xs space-y-1.5`}>
+              <div className="flex flex-wrap justify-between gap-2">
+                <span>Unit Price Ex-GST: <strong className="font-mono">{formatINR(formLiveAmounts.unitExGst)}</strong></span>
+                <span>Unit GST ({Number(gstPercent || 0)}%): <strong className="font-mono">{formatINR(formLiveAmounts.unitGst)}</strong></span>
+                <span>Unit Inc-GST: <strong className="font-mono">{formatINR(formLiveAmounts.unitIncGst)}</strong></span>
+              </div>
+              <div className={`flex flex-wrap justify-between gap-2 pt-1.5 border-t ${t.border}`}>
+                <span>Subtotal Ex-GST (×{Math.max(1, Math.round(Number(quantity || 1)))}): <strong className="font-mono">{formatINR(formLiveAmounts.lineSubtotalExGst)}</strong></span>
+                <span>Recoverable GST: <strong className="font-mono">{formatINR(formLiveAmounts.lineGst)}</strong></span>
+                <span>Cash Out Total (Inc-GST): <strong className="font-mono">{formatINR(formLiveAmounts.lineTotalCashOut)}</strong></span>
+              </div>
             </div>
 
             <div className="flex justify-end gap-2">

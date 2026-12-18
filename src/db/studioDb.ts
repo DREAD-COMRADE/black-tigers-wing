@@ -41,6 +41,7 @@ import type {
   StudioBackupPayload,
   StudioSettings,
 } from '../types/models';
+import { computeHardwareCartLineAmounts } from '../calculations/finance';
 import {
   calculatePayslip,
   getPayrollDueDates,
@@ -1219,8 +1220,8 @@ export class StudioDatabase {
     let createdExpenseId: string | null = null;
 
     if (nextStatus === 'received' && !linkedExpenseId) {
-      const subtotalExGst = existing.unitPrice * existing.quantity;
-      const gstAmount = Math.round((subtotalExGst * existing.gstPercent) / 100);
+      const { lineSubtotalExGst: subtotalExGst, lineGst: gstAmount } =
+        computeHardwareCartLineAmounts(existing);
       const expense = await this.createExpense({
         date: receivedDate,
         vendor: existing.vendorName.trim() || 'Hardware Vendor',

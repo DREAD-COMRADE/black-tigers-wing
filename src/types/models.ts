@@ -264,12 +264,16 @@ export type HardwareCartCategory =
   | 'facility'
   | 'other';
 
+export type HardwarePriceInputMode = 'inc_gst' | 'ex_gst';
+
 export interface HardwareCartItem extends BaseRecord {
   componentName: string;
   category: HardwareCartCategory;
   vendorName: string;
   productLink: string;
-  unitPrice: Paise; // Ex-GST
+  unitPrice: Paise; // Ex-GST (always derived/kept in sync)
+  unitPriceIncGst?: Paise; // Store checkout price Inc-GST when entered as online price
+  priceInputMode?: HardwarePriceInputMode;
   gstPercent: number;
   quantity: number;
   quoteValidUntil: string | null;

@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   calculateBudgetBucketsSummary,
   calculateHardwareCartSummary,
+  computeHardwareCartLineAmounts,
+  splitInclusiveTaxAmount,
 } from '../calculations/finance';
 import { calculateMeritPoolSummary } from '../calculations/payroll';
 import { StudioDatabase } from '../db/studioDb';
@@ -167,5 +169,60 @@ describe('Relational blueprint: Hardware Cart, Merit Pool Guardrail & Budget Buc
     const rec = summary.buckets.find((b) => b.kind === 'recoverable_cash')!;
     expect(rec.allocated).toBe(inrToPaise(1200000 + 960000));
     expect(summary.totalAllocatedExRecoverable).toBeGreaterThan(inrToPaise(17000000));
+  });
+
+  it('back-calculates Ex-GST and GST accurately when entering tax-inclusive online store prices', async () => {
+    // Exact round store price: ₹59,000 Inc-GST @ 18% -> ₹50,000 Ex-GST + ₹9,000 GST
+    const roundSplit = splitInclusiveTaxAmount(inrToPaise(59000), 18);
+    expect(roundSplit.exGst).toBe(inrToPaise(50000));
+    expect(roundSplit.gst).toBe(inrToPaise(9000));
+    expect(roundSplit.exGst + roundSplit.gst).toBe(inrToPaise(59000));
+
+    // Online store checkout price: ₹54,999 Inc-GST x 2 = ₹1,09,998 exact Cash Out
+    const oddSplit = computeHardwareCartLineAmounts({
+      priceInputMode: 'inc_gst',
+      unitPriceIncGst: inrToPaise(54999),
+      unitPrice: splitInclusiveTaxAmount(inrToPaise(54999), 18).exGst,
+      gstPercent: 18,
+      quantity: 2,
+    });
+    expect(oddSplit.unitIncGst).toBe(inrToPaise(54999));
+    expect(oddSplit.unitExGst + oddSplit.unitGst).toBe(inrToPaise(54999));
+    expect(oddSplit.lineTotalCashOut).toBe(inrToPaise(109998));
+    expect(oddSplit.lineSubtotalExGst + oddSplit.lineGst).toBe(inrToPaise(109998));
+
+    // Saving in DB & marking received logs exact derived Ex-GST and GST to Expense
+    const db = new StudioDatabase(MAIN_DB);
+    await db.updateHardwareCartItem('cart_01', {
+      vendorName: 'mdcomputers.in',
+      productLink: 'https://mdcomputers.in/asus-dual-rtx-5060-ti-16gb',
+      priceInputMode: 'inc_gst',
+      unitPriceIncGst: inrToPaise(54999),
+      unitPrice: oddSplit.unitExGst,
+      gstPercent: 18,
+      quantity: 2,
+    });
+
+    const summary = calculateHardwareCartSummary({
+      items: await db.listHardwareCartItems(),
+      allocatedBudget: inrToPaise(5821938),
+      expenses: await db.listExpenses(),
+      todayIso: '2026-12-18',
+    });
+    const cart01Line = summary.lines.find((l) => l.item.id === 'cart_01')!;
+    expect(cart01Line.unitIncGst).toBe(inrToPaise(54999));
+    expect(cart01Line.lineTotalCashOut).toBe(inrToPaise(109998));
+    expect(cart01Line.lineSubtotalExGst).toBe(oddSplit.lineSubtotalExGst);
+    expect(cart01Line.lineGst).toBe(oddSplit.lineGst);
+
+    const { createdExpenseId } = await db.transitionHardwareCartStatus(
+      'cart_01',
+      'received',
+      '2026-12-18',
+    );
+    const exp = (await db.listExpenses()).find((e) => e.id === createdExpenseId)!;
+    expect(exp.amount).toBe(oddSplit.lineSubtotalExGst);
+    expect(exp.GST).toBe(oddSplit.lineGst);
+    expect(exp.amount + exp.GST).toBe(inrToPaise(109998));
   });
 });
