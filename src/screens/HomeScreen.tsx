@@ -342,7 +342,7 @@ export function HomeScreen({
             <p className={`text-xs font-medium uppercase tracking-wider ${t.muted}`}>
               2. What Is Due Next
             </p>
-            <CalendarClock className={`w-4 h-4 shrink-0 ${t.textWarning}`} />
+            <CalendarClock className={`w-4 h-4 shrink-0 ${t.muted}`} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -352,7 +352,7 @@ export function HomeScreen({
             </div>
             <div>
               <p className={`text-xs ${t.muted}`}>Committed (30d)</p>
-              <p className={`text-xl font-semibold font-mono mt-0.5 ${committed30 > 0 ? t.textBrand : t.text}`}>
+              <p className="text-xl font-semibold font-mono mt-0.5">
                 {formatINRCompact(committed30)}
               </p>
               <p className={`text-[11px] ${t.muted}`}>Pay + statutory + bills</p>
@@ -365,7 +365,7 @@ export function HomeScreen({
             <p className={`text-xs font-medium uppercase tracking-wider ${t.muted}`}>
               3. Month Activity & Issues
             </p>
-            <Activity className={`w-4 h-4 shrink-0 ${t.textInfo}`} />
+            <Activity className={`w-4 h-4 shrink-0 ${t.muted}`} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -443,27 +443,22 @@ export function HomeScreen({
             </span>
           </div>
           <div className="space-y-2 overflow-y-auto max-h-64 pr-0.5">
-            {alerts.map((al, idx) => {
-              const isDanger = al.label.startsWith('Budget Alert') || al.label.includes('Overdue');
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => onNavigate(al.screen)}
-                  className={`group w-full text-left p-2.5 border border-l-2 rounded-lg ${
-                    isDanger ? 'border-l-rose-500/60' : 'border-l-amber-500/60'
-                  } ${t.surfaceMuted} ${t.hoverRow} cursor-pointer flex items-center justify-between gap-2`}
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold">{al.label}</p>
-                    <p className={`text-xs mt-0.5 ${t.muted}`}>{al.detail}</p>
-                  </div>
-                  <ChevronRight
-                    className={`w-4 h-4 shrink-0 ${t.muted} group-hover:translate-x-0.5 transition-transform`}
-                  />
-                </button>
-              );
-            })}
+            {alerts.map((al, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => onNavigate(al.screen)}
+                className={`group w-full text-left p-2.5 border border-l-2 border-l-zinc-500/70 rounded-lg ${t.surfaceMuted} ${t.hoverRow} cursor-pointer flex items-center justify-between gap-2`}
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold">{al.label}</p>
+                  <p className={`text-xs mt-0.5 ${t.muted}`}>{al.detail}</p>
+                </div>
+                <ChevronRight
+                  className={`w-4 h-4 shrink-0 ${t.muted} group-hover:translate-x-0.5 transition-transform`}
+                />
+              </button>
+            ))}
             {alerts.length === 0 && (
               <p className={`text-xs ${t.muted}`}>
                 Nothing urgent for {formatMonthMMMYYYY(selectedMonth)}.
