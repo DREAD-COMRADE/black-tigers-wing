@@ -1,14 +1,19 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  calculateAverageMonthlySpend,
   calculateBudgetBucketsSummary,
   calculateHardwareCartSummary,
   computeHardwareCartLineAmounts,
   splitInclusiveTaxAmount,
 } from '../calculations/finance';
-import { calculateMeritPoolSummary } from '../calculations/payroll';
+import {
+  calculateMeritPoolSummary,
+  calculatePayslipEmployerCost,
+} from '../calculations/payroll';
 import { StudioDatabase } from '../db/studioDb';
 import { MAIN_DB } from '../db/workspaces';
+import { build12MonthForecast, buildYearOnYearSummary } from '../utils/analytics';
 import { inrToPaise } from '../utils/format';
 
 describe('Relational blueprint: Hardware Cart, Merit Pool Guardrail & Budget Buckets', () => {
@@ -224,5 +229,123 @@ describe('Relational blueprint: Hardware Cart, Merit Pool Guardrail & Budget Buc
     expect(exp.amount).toBe(oddSplit.lineSubtotalExGst);
     expect(exp.GST).toBe(oddSplit.lineGst);
     expect(exp.amount + exp.GST).toBe(inrToPaise(109998));
+  });
+
+  it('populates sourced store links on all 52 hardware items while preserving user-edited links & prices', async () => {
+    const db = new StudioDatabase(MAIN_DB);
+    const initial = await db.listHardwareCartItems();
+    expect(initial).toHaveLength(52);
+    expect(initial.every((i) => i.productLink.startsWith('https://') && i.vendorName.length > 0)).toBe(true);
+
+    // Simulate user sourcing a custom link & Inc-GST price on cart_01, and clearing link on cart_02
+    const customUrl = 'https://customvendor.in/my-gpu-deal';
+    const customExGst = splitInclusiveTaxAmount(inrToPaise(125999), 18).exGst;
+    await db.updateHardwareCartItem('cart_01', {
+      vendorName: 'customvendor.in',
+      productLink: customUrl,
+      priceInputMode: 'inc_gst',
+      unitPriceIncGst: inrToPaise(125999),
+      unitPrice: customExGst,
+    });
+    await db.updateHardwareCartItem('cart_02', {
+      vendorName: '',
+      productLink: '',
+      unitPrice: inrToPaise(49999),
+    });
+
+    await db.syncBaselineHardwareCart(true);
+    const afterSync = await db.listHardwareCartItems();
+    const item1 = afterSync.find((i) => i.id === 'cart_01')!;
+    const item2 = afterSync.find((i) => i.id === 'cart_02')!;
+
+    // User's link and custom price on cart_01 stay untouched
+    expect(item1.productLink).toBe(customUrl);
+    expect(item1.vendorName).toBe('customvendor.in');
+    expect(item1.unitPriceIncGst).toBe(inrToPaise(125999));
+
+    // Empty link on cart_02 gets backfilled cleanly without overwriting user's edited unitPrice
+    expect(item2.productLink).toContain('mdcomputers.in');
+    expect(item2.unitPrice).toBe(inrToPaise(49999));
+  });
+
+  it('includes retention holdback in employer payroll cost and avoids double-counting or /3 dilution', async () => {
+    const db = new StudioDatabase(MAIN_DB);
+
+    await db.createIncome({
+      date: '2026-12-01',
+      amount: inrToPaise(5000000), // ₹50L Seed capital
+      source: 'Seed Tranche',
+      type: 'investment',
+      stage: 'stg_01',
+    });
+
+    await db.createExpense({
+      date: '2026-12-02',
+      amount: inrToPaise(100000),
+      GST: inrToPaise(18000),
+      category: 'Hardware & Peripherals',
+      vendor: 'mdcomputers.in',
+      paymentMethod: 'Bank Transfer',
+      invoiceNo: 'INV-100',
+      paidDate: '2026-12-02',
+    });
+
+    // Generate & pay Dec 2026 payroll with 5% retention (₹29,000/mo held)
+    const { run, payslips } = await db.generatePayrollDraft('2026-12', {}, { applyRetention: true });
+    await db.approvePayrollRun(run.id, '2026-12-28');
+    await db.markPayrollRunPaid(run.id, '2026-12-30', 'UTR-DEC');
+
+    const paidSlips = await db.listPayslips(run.id);
+    const employerCostSum = paidSlips.reduce((s, p) => s + calculatePayslipEmployerCost(p), 0);
+    // ₹6,70,000 gross + ₹37,050 employer PF = ₹7,07,050 (includes the ₹29,000 withheld retention!)
+    expect(employerCostSum).toBe(inrToPaise(707050));
+
+    // Bucket actual payroll & YoY summary both reflect ₹7,07,050
+    const buckets = calculateBudgetBucketsSummary({
+      settings: await db.getSettings(),
+      people: await db.listPeople(),
+      bonuses: await db.listBonuses(),
+      payslips: paidSlips,
+      payrollRuns: await db.listPayrollRuns(),
+      expenses: await db.listExpenses(),
+      runningCosts: await db.listRunningCosts(),
+      hardwareCartItems: await db.listHardwareCartItems(),
+      todayIso: '2026-12-30',
+    });
+    expect(buckets.buckets.find((b) => b.id === 'bkt_payroll')!.actual).toBe(inrToPaise(707050));
+
+    const yoy = buildYearOnYearSummary({
+      incomes: await db.listIncomes(),
+      expenses: await db.listExpenses(),
+      payslips: paidSlips,
+    });
+    expect(yoy[0]!.payroll).toBe(inrToPaise(707050));
+
+    // With 1 month of actuals in window (Dec 2026 when viewing Jan 2027), divide by 1 active month (not 3)
+    const avg = calculateAverageMonthlySpend({
+      expenses: await db.listExpenses(),
+      payslips: paidSlips,
+      runningCosts: await db.listRunningCosts(),
+      people: await db.listPeople(),
+      asOfDate: '2027-01-15',
+    });
+    expect(avg.basis).toBe('actual_3m');
+    expect(avg.monthlySpend).toBe(inrToPaise(118000 + 707050));
+
+    // 12-month forecast from 2026-12 must not double-count ₹50L income or ₹1.18L paid expense in Month 1
+    const forecast = build12MonthForecast({
+      startMonth: '2026-12',
+      incomes: await db.listIncomes(),
+      expenses: await db.listExpenses(),
+      payslips: paidSlips,
+      people: await db.listPeople(),
+      runningCosts: await db.listRunningCosts(),
+      stages: await db.listStages(),
+      advances: await db.listAdvances(),
+    });
+    expect(forecast.points[0]!.income).toBe(0);
+    // Running costs (₹4,02,600) + remaining payroll above ₹6,06,800 net (₹7,07,050 - ₹6,06,800 = ₹1,00,250)
+    expect(forecast.points[0]!.totalOut).toBe(inrToPaise(402600 + 100250));
+    expect(payslips).toHaveLength(13);
   });
 });

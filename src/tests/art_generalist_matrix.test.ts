@@ -130,7 +130,7 @@ describe('3D Generalist Art Team Structure & 9-Tag Specialization Matrix', () =>
     const settings = await upgradedDb.getSettings();
     const people = await upgradedDb.listPeople();
 
-    expect(settings.planExtras.specVersion).toBe('2026-12-18-salary-rebalance');
+    expect(settings.planExtras.specVersion).toBe('2026-12-18-audit-links');
     expect(settings.employeeDirectory.roles['Senior 3D Generalist']).toBe('SGE');
     expect(settings.employeeDirectory.roles['3D Generalist']).toBe('TDG');
     expect(people.find((p) => p.id === 'per_03')!.role).toBe('Senior 3D Generalist');

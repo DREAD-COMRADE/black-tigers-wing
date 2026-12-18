@@ -235,7 +235,7 @@ export function FiveYearSalaryPlanPanel({
               <th className="py-2.5 px-3 text-left">Year</th>
               <th className="py-2.5 px-3 text-right">Annual Gross</th>
               <th className="py-2.5 px-3 text-right">Monthly Avg</th>
-              <th className="py-2.5 px-3 text-right">Issued Monthly Cash</th>
+              <th className="py-2.5 px-3 text-right">Annual Cash Salary (After Cut)</th>
               <th className="py-2.5 px-3 text-right">Retention Pool</th>
               <th className="py-2.5 px-3 text-right">Employer PF (13%)</th>
               <th className="py-2.5 px-3 text-right">Gratuity Prov.</th>

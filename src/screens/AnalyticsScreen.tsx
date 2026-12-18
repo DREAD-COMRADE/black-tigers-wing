@@ -15,6 +15,7 @@ import {
   calculateCashInHand,
 } from '../calculations/finance';
 import type {
+  Advance,
   Expense,
   Income,
   Payslip,
@@ -37,6 +38,7 @@ interface AnalyticsScreenProps {
   selectedMonth: string;
   settings: StudioSettings;
   people: Person[];
+  advances: Advance[];
   incomes: Income[];
   expenses: Expense[];
   payslips: Payslip[];
@@ -48,6 +50,7 @@ export function AnalyticsScreen({
   selectedMonth,
   settings,
   people,
+  advances,
   incomes,
   expenses,
   payslips,
@@ -58,8 +61,8 @@ export function AnalyticsScreen({
   const asOfDate = `${selectedMonth}-15`;
 
   const cashInHand = useMemo(
-    () => calculateCashInHand({ incomes, expenses, payslips }),
-    [incomes, expenses, payslips],
+    () => calculateCashInHand({ incomes, expenses, payslips, advances }),
+    [incomes, expenses, payslips, advances],
   );
 
   const avgSpend = useMemo(
@@ -70,8 +73,9 @@ export function AnalyticsScreen({
         runningCosts,
         people,
         asOfDate,
+        rates: settings.rates,
       }),
-    [expenses, payslips, runningCosts, people, asOfDate],
+    [expenses, payslips, runningCosts, people, asOfDate, settings.rates],
   );
 
   const forecast = useMemo(
@@ -84,10 +88,11 @@ export function AnalyticsScreen({
         people,
         runningCosts,
         stages,
+        advances,
         rates: settings.rates,
         monthsCount: 12,
       }),
-    [selectedMonth, incomes, expenses, payslips, people, runningCosts, stages, settings.rates],
+    [selectedMonth, incomes, expenses, payslips, people, runningCosts, stages, advances, settings.rates],
   );
 
   const deptCost = useMemo(() => {

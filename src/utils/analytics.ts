@@ -1,4 +1,5 @@
 import type {
+  Advance,
   Asset,
   Expense,
   Income,
@@ -12,7 +13,11 @@ import type {
 } from '../types/models';
 import { addMonths, getFinancialYear, getMonthNumber } from './dates';
 import { calculateCashInHand, calculateMonthlyRunningCostTotal } from '../calculations/finance';
-import { calculatePayslip, DEFAULT_TAX_RATES } from '../calculations/payroll';
+import {
+  calculatePayslip,
+  calculatePayslipEmployerCost,
+  DEFAULT_TAX_RATES,
+} from '../calculations/payroll';
 
 export interface LedgerEntry {
   id: string;
@@ -122,6 +127,7 @@ export function build12MonthForecast(params: {
   people: Person[];
   runningCosts: RunningCost[];
   stages: Stage[];
+  advances?: Advance[];
   rates?: TaxRateConfig;
   monthsCount?: number;
 }): {
@@ -134,6 +140,7 @@ export function build12MonthForecast(params: {
     incomes: params.incomes,
     expenses: params.expenses,
     payslips: params.payslips,
+    advances: params.advances,
   });
 
   const points: MonthlyCashFlowPoint[] = [];
@@ -146,11 +153,7 @@ export function build12MonthForecast(params: {
     const month = addMonths(params.startMonth, idx);
     const monthNum = getMonthNumber(month);
 
-    // Planned/actual income in this month
-    const actualIncome = params.incomes
-      .filter((i) => !i.archived && i.date.slice(0, 7) === month)
-      .reduce((s, i) => s + i.amount, 0);
-
+    // Starting cash already includes all recorded incomes; project future planned stages only
     const plannedStageIncome = params.stages
       .filter(
         (st) =>
@@ -161,13 +164,19 @@ export function build12MonthForecast(params: {
       )
       .reduce((s, st) => s + st.amount, 0);
 
-    const income = actualIncome + plannedStageIncome;
+    const income = plannedStageIncome;
 
-    // Payroll estimate for month
+    // Payroll estimate for month, deducting any net pay already settled in cash-in-hand
     let payroll = 0;
     for (const p of activePeople) {
       const calc = calculatePayslip({ person: p, month, rates });
       payroll += calc.earnedGross + calc.employerPF;
+    }
+    const paidNetForMonth = params.payslips
+      .filter((ps) => !ps.archived && ps.paidDate !== null && ps.paidDate.slice(0, 7) === month)
+      .reduce((s, ps) => s + ps.net, 0);
+    if (paidNetForMonth > 0) {
+      payroll = Math.max(0, payroll - paidNetForMonth);
     }
 
     // Running costs for month (considering frequency + yearly escalation from startDate)
@@ -192,9 +201,15 @@ export function build12MonthForecast(params: {
       }
     }
 
-    // Unpaid one-off expenses due this month
+    // Unpaid one-off expenses due this month (already-paid expenses are reflected in cash-in-hand)
     const oneOffExpenses = params.expenses
-      .filter((e) => !e.archived && !e.runningCostId && e.date.slice(0, 7) === month)
+      .filter(
+        (e) =>
+          !e.archived &&
+          e.paidDate === null &&
+          !e.runningCostId &&
+          e.date.slice(0, 7) === month,
+      )
       .reduce((s, e) => s + e.amount + e.GST, 0);
 
     const expense = runningOut + oneOffExpenses;
@@ -318,7 +333,7 @@ export function runSimulation(
     a.unitPrice = Math.round(a.unitPrice * hwFactor);
   }
   const extraHwCost = Math.round(
-    (controls.extraStandardHires * 20501500 + controls.extra3dHires * 35179800) * hwFactor,
+    (controls.extraStandardHires * 27500000 + controls.extra3dHires * 38819900) * hwFactor,
   );
   const plannedHardwareTotal =
     sim.assets
@@ -353,6 +368,7 @@ export function runSimulation(
     people: sim.people,
     runningCosts: sim.runningCosts,
     stages: sim.stages,
+    advances: sim.advances,
     rates: sim.settings.rates,
   });
 
@@ -405,7 +421,7 @@ export function buildYearOnYearSummary(params: {
   for (const ps of params.payslips) {
     if (ps.archived) continue;
     ensure(getFinancialYear(ps.paidDate ?? ps.dueDate)).payroll +=
-      ps.net + ps.employeePF + ps.employerPF + ps.TDS + ps.professionalTax;
+      calculatePayslipEmployerCost(ps);
   }
 
   return Array.from(map.entries())

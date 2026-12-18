@@ -96,6 +96,30 @@ export function calculateMonthlyRetentionHoldback(
   return Math.round((earnedGross * retentionPercent) / 100);
 }
 
+/**
+ * Total employer cost represented by a payslip row.
+ * Includes withheld retention holdback & advance recovery in normal slips (since Earned Gross
+ * already accrued to the company obligation even when cash disbursement is deferred or recovered).
+ */
+export function calculatePayslipEmployerCost(
+  p: Pick<
+    Payslip,
+    | 'earnedGross'
+    | 'bonus'
+    | 'employerPF'
+    | 'employeePF'
+    | 'TDS'
+    | 'professionalTax'
+    | 'net'
+    | 'isAdjustment'
+  >,
+): Paise {
+  if (p.isAdjustment) {
+    return p.net + p.employeePF + p.employerPF + p.TDS + p.professionalTax;
+  }
+  return p.earnedGross + p.bonus + p.employerPF;
+}
+
 export function calculateActiveDaysInMonth(
   joinDate: string,
   exitDate: string | null,

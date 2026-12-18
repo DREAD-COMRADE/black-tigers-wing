@@ -10,9 +10,14 @@ import type {
   Person,
   RunningCost,
   StudioSettings,
+  TaxRateConfig,
 } from '../types/models';
 import { addMonths, daysBetweenIso } from '../utils/dates';
-import { calculate5YearCompensationPlan } from './payroll';
+import {
+  calculate5YearCompensationPlan,
+  calculatePayslipEmployerCost,
+  DEFAULT_TAX_RATES,
+} from './payroll';
 
 export function calculateCashInHand(params: {
   incomes: Income[];
@@ -109,33 +114,44 @@ export function calculateAverageMonthlySpend(params: {
   runningCosts: RunningCost[];
   people: Person[];
   asOfDate: string;
+  rates?: TaxRateConfig;
 }): { monthlySpend: Paise; basis: 'actual_3m' | 'planned' } {
+  const rates = params.rates ?? DEFAULT_TAX_RATES;
   const currentMonth = params.asOfDate.slice(0, 7);
   const threeMonthsAgo = addMonths(currentMonth, -3);
+  const activeMonths = new Set<string>();
 
-  const actualExpenses = params.expenses
-    .filter(
-      (e) =>
-        !e.archived &&
-        e.paidDate !== null &&
-        e.paidDate.slice(0, 7) >= threeMonthsAgo &&
-        e.paidDate.slice(0, 7) < currentMonth,
-    )
-    .reduce((sum, e) => sum + e.amount + e.GST, 0);
+  const paidWindowExpenses = params.expenses.filter(
+    (e) =>
+      !e.archived &&
+      e.paidDate !== null &&
+      e.paidDate.slice(0, 7) >= threeMonthsAgo &&
+      e.paidDate.slice(0, 7) < currentMonth,
+  );
+  for (const e of paidWindowExpenses) {
+    if (e.paidDate) activeMonths.add(e.paidDate.slice(0, 7));
+  }
+  const actualExpenses = paidWindowExpenses.reduce((sum, e) => sum + e.amount + e.GST, 0);
 
-  const actualPayroll = params.payslips
-    .filter(
-      (p) =>
-        !p.archived &&
-        p.paidDate !== null &&
-        p.paidDate.slice(0, 7) >= threeMonthsAgo &&
-        p.paidDate.slice(0, 7) < currentMonth,
-    )
-    .reduce((sum, p) => sum + p.net + p.employeePF + p.employerPF + p.TDS + p.professionalTax, 0);
+  const paidWindowPayslips = params.payslips.filter(
+    (p) =>
+      !p.archived &&
+      p.paidDate !== null &&
+      p.paidDate.slice(0, 7) >= threeMonthsAgo &&
+      p.paidDate.slice(0, 7) < currentMonth,
+  );
+  for (const p of paidWindowPayslips) {
+    if (p.paidDate) activeMonths.add(p.paidDate.slice(0, 7));
+  }
+  const actualPayroll = paidWindowPayslips.reduce(
+    (sum, p) => sum + calculatePayslipEmployerCost(p),
+    0,
+  );
 
   const actualTotal = actualExpenses + actualPayroll;
   if (actualTotal > 0) {
-    return { monthlySpend: Math.round(actualTotal / 3), basis: 'actual_3m' };
+    const divisor = Math.max(1, Math.min(3, activeMonths.size));
+    return { monthlySpend: Math.round(actualTotal / divisor), basis: 'actual_3m' };
   }
 
   // Fallback to planned monthly spend (team monthly gross + employer PF estimate + monthly running costs)
@@ -143,7 +159,7 @@ export function calculateAverageMonthlySpend(params: {
     .filter((p) => !p.archived && p.status !== 'exited')
     .reduce((sum, p) => {
       const basic = Math.round((p.monthlyGross * p.basicPercent) / 100);
-      const employerPf = Math.round(Math.min(basic, 2500000) * 0.13);
+      const employerPf = Math.round(Math.min(basic, rates.pfWageCap) * rates.employerPfRate);
       return sum + p.monthlyGross + employerPf;
     }, 0);
 
@@ -162,6 +178,7 @@ export function calculateRunwayMonths(params: {
   runningCosts: RunningCost[];
   people: Person[];
   asOfDate: string;
+  rates?: TaxRateConfig;
 }): { months: number; monthlyBurn: Paise; basis: 'actual_3m' | 'planned' } {
   const { monthlySpend, basis } = calculateAverageMonthlySpend(params);
   if (params.cashInHand <= 0 || monthlySpend <= 0) {
@@ -390,14 +407,14 @@ export function calculateBudgetBucketsSummary(params: {
   const payrollCommitted =
     params.payslips
       .filter((p) => !p.archived && p.paidDate === null && lockedRunIds.has(p.run))
-      .reduce((s, p) => s + p.net + p.employeePF + p.employerPF + p.TDS + p.professionalTax, 0) +
+      .reduce((s, p) => s + calculatePayslipEmployerCost(p), 0) +
     params.bonuses
       .filter((b) => !b.archived && b.status === 'approved')
       .reduce((s, b) => s + b.amount, 0);
 
   const payrollActual = params.payslips
     .filter((p) => !p.archived && p.paidDate !== null)
-    .reduce((s, p) => s + p.net + p.employeePF + p.employerPF + p.TDS + p.professionalTax, 0);
+    .reduce((s, p) => s + calculatePayslipEmployerCost(p), 0);
 
   const sumRcYear = (cats: string[]) =>
     calculateMonthlyRunningCostTotal(
@@ -426,7 +443,7 @@ export function calculateBudgetBucketsSummary(params: {
 
   const hwCart = calculateHardwareCartSummary({
     items: params.hardwareCartItems,
-    allocatedBudget: plan.hardwareCartAllocatedBudget ?? 629649600,
+    allocatedBudget: plan.hardwareCartAllocatedBudget ?? 582193800,
     expenses: params.expenses,
     todayIso: params.todayIso,
   });

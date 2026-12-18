@@ -1,6 +1,7 @@
 import { CATEGORY_LOCKED_TOTALS, HARDWARE_MANIFEST_LOCKED } from '../budgetModel/data/manifest';
 import { PAYROLL_ROLES_LOCKED } from '../budgetModel/data/payroll';
 import { createDefaultBudgetAssumptions } from '../budgetModel/data/assumptions';
+import { SOURCED_HARDWARE_LINKS } from './sourcedHardwareLinks';
 import type {
   Asset,
   HardwareCartCategory,
@@ -251,24 +252,28 @@ function mapManifestCategoryToCart(lineNo: number, categoryNo: number): Hardware
 }
 
 export function createBaselineHardwareCartItems(): HardwareCartItem[] {
-  return HARDWARE_MANIFEST_LOCKED.map((line) => ({
-    id: `cart_${String(line.lineNo).padStart(2, '0')}`,
-    created: SEED_TIMESTAMP,
-    updated: SEED_TIMESTAMP,
-    notes: `[LOCKED Cat ${line.categoryNo}: ${line.categoryName}] Inc-GST ₹${line.incGstTotalLockedInr.toLocaleString('en-IN')}${line.issueFlag ? ` · ${line.issueFlag}` : ''}`,
-    attachments: [],
-    componentName: line.item,
-    category: mapManifestCategoryToCart(line.lineNo, line.categoryNo),
-    vendorName: '',
-    productLink: '',
-    unitPrice: inrToPaise(line.exGstUnitInr),
-    gstPercent: line.defaultGstRatePct,
-    quantity: line.qty,
-    quoteValidUntil: '2027-01-15',
-    status: 'draft',
-    budgetYear: 1,
-    linkedExpenseId: null,
-  }));
+  return HARDWARE_MANIFEST_LOCKED.map((line) => {
+    const sourced = SOURCED_HARDWARE_LINKS[line.lineNo];
+    const baseNote = `[LOCKED Cat ${line.categoryNo}: ${line.categoryName}] Inc-GST ₹${line.incGstTotalLockedInr.toLocaleString('en-IN')}${line.issueFlag ? ` · ${line.issueFlag}` : ''}`;
+    return {
+      id: `cart_${String(line.lineNo).padStart(2, '0')}`,
+      created: SEED_TIMESTAMP,
+      updated: SEED_TIMESTAMP,
+      notes: sourced?.linkNote ? `${baseNote} · ${sourced.linkNote}` : baseNote,
+      attachments: [],
+      componentName: line.item,
+      category: mapManifestCategoryToCart(line.lineNo, line.categoryNo),
+      vendorName: sourced?.vendorName ?? '',
+      productLink: sourced?.productLink ?? '',
+      unitPrice: inrToPaise(line.exGstUnitInr),
+      gstPercent: line.defaultGstRatePct,
+      quantity: line.qty,
+      quoteValidUntil: '2027-01-15',
+      status: 'draft',
+      budgetYear: 1,
+      linkedExpenseId: null,
+    };
+  });
 }
 
 export function createSeedData(): {
@@ -464,20 +469,23 @@ export function createSeedData(): {
   }
 
   // Verified Manifest Price Quotes (from Section 4 Dec 2026 Indian B2B/retail)
-  const priceQuotes: PriceQuote[] = HARDWARE_MANIFEST_LOCKED.slice(0, 15).map((line) => ({
-    id: `q_${String(line.lineNo).padStart(2, '0')}`,
-    created: SEED_TIMESTAMP,
-    updated: SEED_TIMESTAMP,
-    notes: `Manifest Line #${line.lineNo} · Ex-GST ₹${line.exGstUnitInr.toLocaleString('en-IN')}${line.issueFlag ? ` · ${line.issueFlag}` : ''}`,
-    attachments: [],
-    item: line.item,
-    shop: 'Dec 2026 Manifest Check',
-    price: inrToPaise(Math.round(line.incGstTotalLockedInr / line.qty)),
-    link: '',
-    dateChecked: SEED_DATE,
-    inStock: true,
-    validUntil: '2027-01-15',
-  }));
+  const priceQuotes: PriceQuote[] = HARDWARE_MANIFEST_LOCKED.slice(0, 15).map((line) => {
+    const sourced = SOURCED_HARDWARE_LINKS[line.lineNo];
+    return {
+      id: `q_${String(line.lineNo).padStart(2, '0')}`,
+      created: SEED_TIMESTAMP,
+      updated: SEED_TIMESTAMP,
+      notes: `Manifest Line #${line.lineNo} · Ex-GST ₹${line.exGstUnitInr.toLocaleString('en-IN')}${line.issueFlag ? ` · ${line.issueFlag}` : ''}`,
+      attachments: [],
+      item: line.item,
+      shop: sourced?.vendorName || 'Dec 2026 Manifest Check',
+      price: inrToPaise(Math.round(line.incGstTotalLockedInr / line.qty)),
+      link: sourced?.productLink ?? '',
+      dateChecked: SEED_DATE,
+      inStock: true,
+      validUntil: '2027-01-15',
+    };
+  });
 
   // Running costs (Section 7.2 PLACEHOLDERS -> ₹3,66,000 base + ₹36,600 contingency = ₹4,02,600/mo)
   const budgetDefaults = createDefaultBudgetAssumptions();

@@ -590,7 +590,7 @@ export function PeopleScreen({
                   />
                   <ReadOnlyField
                     label="Health Insurance / yr"
-                    value={formatINR(selectedPerson.healthInsuranceAnnual ?? inrToPaise(12000))}
+                    value={formatINR(selectedPerson.healthInsuranceAnnual ?? inrToPaise(15000))}
                     mono
                   />
                   <ReadOnlyField label="Status" value={selectedPerson.status} />
@@ -770,7 +770,7 @@ export function PeopleScreen({
                     <input
                       type="number"
                       min={0}
-                      value={paiseToInr(editDraft.healthInsuranceAnnual ?? inrToPaise(12000))}
+                      value={paiseToInr(editDraft.healthInsuranceAnnual ?? inrToPaise(15000))}
                       onChange={(e) =>
                         setEditDraft({
                           ...editDraft,

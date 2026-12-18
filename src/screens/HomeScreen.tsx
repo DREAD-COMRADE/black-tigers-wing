@@ -123,8 +123,9 @@ export function HomeScreen({
         runningCosts,
         people,
         asOfDate,
+        rates: settings.rates,
       }),
-    [cashInHand, expenses, payslips, runningCosts, people, asOfDate],
+    [cashInHand, expenses, payslips, runningCosts, people, asOfDate, settings.rates],
   );
 
   const nextPayday = useMemo(() => getLastWorkingDayOfMonth(selectedMonth), [selectedMonth]);
@@ -254,6 +255,7 @@ export function HomeScreen({
       people,
       runningCosts,
       stages,
+      advances,
       rates: settings.rates,
       monthsCount: 12,
     });
@@ -262,7 +264,7 @@ export function HomeScreen({
       In: Math.round(paiseToInr(pt.income)),
       Out: Math.round(paiseToInr(pt.totalOut)),
     }));
-  }, [selectedMonth, incomes, expenses, payslips, people, runningCosts, stages, settings.rates]);
+  }, [selectedMonth, incomes, expenses, payslips, people, runningCosts, stages, advances, settings.rates]);
 
   // Spend by category (this month actuals, or planned running costs if zero actual expenses)
   const categoryChart = useMemo(() => {

@@ -63,7 +63,7 @@ import {
 } from '../utils/employeeId';
 import { DEFAULT_PERFORMANCE_TIERS, createDefaultPlanExtras } from '../utils/studioPlan';
 
-const CURRENT_SPEC_VERSION = '2026-12-18-salary-rebalance';
+const CURRENT_SPEC_VERSION = '2026-12-18-audit-links';
 
 const REBALANCED_GROSS_UPGRADE_INR: Record<
   string,
@@ -251,7 +251,7 @@ export class StudioDatabase {
         }
       }
       const existingCart = await this.db.hardwareCartItems.toArray();
-      if (existingCart.length < 52) {
+      if (existingCart.length < 52 || !isUpToDateSpec) {
         await this.syncBaselineHardwareCart(!isUpToDateSpec);
       }
     }
@@ -1197,7 +1197,22 @@ export class StudioDatabase {
         !cur.productLink &&
         !cur.vendorName
       ) {
-        toPut.push(item);
+        // Only backfill link & vendor if user hasn't entered one, preserving user prices/notes/qty
+        toPut.push({
+          ...cur,
+          vendorName: item.vendorName,
+          productLink: item.productLink,
+          notes:
+            cur.notes.startsWith('[LOCKED Cat') && item.notes.includes('http')
+              ? item.notes
+              : cur.notes,
+        });
+      } else if (!cur.productLink.trim() && item.productLink) {
+        toPut.push({
+          ...cur,
+          vendorName: cur.vendorName || item.vendorName,
+          productLink: item.productLink,
+        });
       }
     }
 

@@ -688,6 +688,7 @@ export function App() {
                     selectedMonth={selectedMonth}
                     settings={data.settings}
                     people={data.people}
+                    advances={data.advances}
                     incomes={data.incomes}
                     expenses={data.expenses}
                     payslips={data.payslips}
