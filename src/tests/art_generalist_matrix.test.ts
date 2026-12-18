@@ -17,7 +17,7 @@ describe('3D Generalist Art Team Structure & 9-Tag Specialization Matrix', () =>
     await main.resetToBaseline(true);
   });
 
-  it('seeds the 5 rebalanced T-shaped 3D Generalist seats totaling ₹2,55,000/mo and 100% 9-tag coverage', async () => {
+  it('seeds the 5 rebalanced T-shaped 3D Generalist seats totaling ₹2,50,000/mo and 100% 9-tag coverage', async () => {
     const db = new StudioDatabase(MAIN_DB);
     const people = await db.listPeople();
 
@@ -44,7 +44,7 @@ describe('3D Generalist Art Team Structure & 9-Tag Specialization Matrix', () =>
 
     expect(byId.get('per_04')!.role).toBe('3D Generalist');
     expect(byId.get('per_04')!.legacyRole).toBe('Character Artist');
-    expect(byId.get('per_04')!.monthlyGross).toBe(inrToPaise(48000));
+    expect(byId.get('per_04')!.monthlyGross).toBe(inrToPaise(45000));
 
     expect(byId.get('per_08')!.role).toBe('3D Generalist');
     expect(byId.get('per_08')!.legacyRole).toBe('Environment Artist');
@@ -52,11 +52,17 @@ describe('3D Generalist Art Team Structure & 9-Tag Specialization Matrix', () =>
 
     expect(byId.get('per_09')!.role).toBe('3D Generalist');
     expect(byId.get('per_09')!.legacyRole).toBe('Hard Surface Artist');
-    expect(byId.get('per_09')!.monthlyGross).toBe(inrToPaise(47000));
+    expect(byId.get('per_09')!.monthlyGross).toBe(inrToPaise(45000));
 
     expect(byId.get('per_10')!.role).toBe('3D Generalist');
     expect(byId.get('per_10')!.legacyRole).toBe('Rigging Artist');
     expect(byId.get('per_10')!.monthlyGross).toBe(inrToPaise(45000));
+
+    // Also verify rebalanced non-Art seats requested by founder
+    expect(byId.get('per_01')!.monthlyGross).toBe(inrToPaise(90000)); // Game Director
+    expect(byId.get('per_05')!.monthlyGross).toBe(inrToPaise(50000)); // Mid Gameplay Programmer
+    expect(byId.get('per_06')!.monthlyGross).toBe(inrToPaise(50000)); // Junior Gameplay Programmer
+    expect(byId.get('per_11')!.monthlyGross).toBe(inrToPaise(40000)); // Level Designer
   });
 
   it('enforces Candidate Application Form Rules 1, 2, and 3 and updates Coverage Gate live', async () => {
@@ -124,10 +130,15 @@ describe('3D Generalist Art Team Structure & 9-Tag Specialization Matrix', () =>
     const settings = await upgradedDb.getSettings();
     const people = await upgradedDb.listPeople();
 
-    expect(settings.planExtras.specVersion).toBe('2026-12-15-art-3dgen');
+    expect(settings.planExtras.specVersion).toBe('2026-12-18-salary-rebalance');
     expect(settings.employeeDirectory.roles['Senior 3D Generalist']).toBe('SGE');
     expect(settings.employeeDirectory.roles['3D Generalist']).toBe('TDG');
     expect(people.find((p) => p.id === 'per_03')!.role).toBe('Senior 3D Generalist');
     expect(people.find((p) => p.id === 'per_03')!.monthlyGross).toBe(inrToPaise(70000));
+    expect(people.find((p) => p.id === 'per_01')!.monthlyGross).toBe(inrToPaise(90000));
+    expect(people.find((p) => p.id === 'per_04')!.monthlyGross).toBe(inrToPaise(45000));
+    expect(people.find((p) => p.id === 'per_06')!.monthlyGross).toBe(inrToPaise(50000));
+    expect(people.find((p) => p.id === 'per_09')!.monthlyGross).toBe(inrToPaise(45000));
+    expect(people.find((p) => p.id === 'per_11')!.monthlyGross).toBe(inrToPaise(40000));
   });
 });

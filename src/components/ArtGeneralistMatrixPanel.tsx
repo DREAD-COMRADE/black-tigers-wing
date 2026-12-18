@@ -78,7 +78,7 @@ export function ArtGeneralistMatrixPanel({
           </p>
           <p className={`text-xs mt-1 font-mono ${t.muted}`}>
             {poolDeltaPaise === 0
-              ? 'Exact Match (₹2,55,000/mo)'
+              ? `Exact Match (${formatINR(targetPoolPaise)}/mo)`
               : `${poolDeltaPaise > 0 ? '+' : ''}${formatINR(poolDeltaPaise)} vs pool target`}
           </p>
         </div>

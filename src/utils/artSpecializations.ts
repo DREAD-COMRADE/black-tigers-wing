@@ -1,6 +1,6 @@
 import type { Person } from '../types/models';
 
-export const ART_MONTHLY_POOL_INR = 255000;
+export const ART_MONTHLY_POOL_INR = 250000;
 
 export const ART_SPECIALIZATION_TAGS = [
   'Organic Modeling',
@@ -117,7 +117,7 @@ export const REBALANCED_3D_GENERALIST_SEATS: RebalancedArtSeatTemplate[] = [
     seatCode: 'DCS-004',
     legacyRole: 'Character Artist',
     unifiedRole: '3D Generalist',
-    monthlyGrossInr: 48000,
+    monthlyGrossInr: 45000,
     primarySpecializations: ['Organic Modeling', 'Texturing'],
     supportSpecializations: ['UV Mapping', 'HSM', 'Lighting'],
     specializationNotes: 'Primary: Characters/Gear',
@@ -137,7 +137,7 @@ export const REBALANCED_3D_GENERALIST_SEATS: RebalancedArtSeatTemplate[] = [
     seatCode: 'DCS-009',
     legacyRole: 'Hard Surface Artist',
     unifiedRole: '3D Generalist',
-    monthlyGrossInr: 47000,
+    monthlyGrossInr: 45000,
     primarySpecializations: ['HSM', 'Texturing'],
     supportSpecializations: ['UV Mapping', 'Material Creation'],
     specializationNotes: 'Primary: Weapons/Vehicles & Hard Surface · Support: Trim Sheets',

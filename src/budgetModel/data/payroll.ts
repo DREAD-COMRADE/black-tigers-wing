@@ -1,17 +1,17 @@
 import type { PayrollRoleLocked } from './types';
 
 export const PAYROLL_ROLES_LOCKED: PayrollRoleLocked[] = [
-  { id: 'role_01', role: 'Game Director (founder)', isDirector: true, hardwareTier: '3A Direction & Design', monthlyGrossInr: 100000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
+  { id: 'role_01', role: 'Game Director (founder)', isDirector: true, hardwareTier: '3A Direction & Design', monthlyGrossInr: 90000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
   { id: 'role_02', role: 'Lead Gameplay Programmer', isDirector: false, hardwareTier: '2 Gameplay Programming', monthlyGrossInr: 90000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
   { id: 'role_03', role: 'Senior 3D Generalist', isDirector: false, hardwareTier: '1 Heavy 3D & Level', monthlyGrossInr: 70000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
-  { id: 'role_04', role: '3D Generalist', isDirector: false, hardwareTier: '1 Heavy 3D & Level', monthlyGrossInr: 48000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
+  { id: 'role_04', role: '3D Generalist', isDirector: false, hardwareTier: '1 Heavy 3D & Level', monthlyGrossInr: 45000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
   { id: 'role_05', role: 'Mid Gameplay Programmer', isDirector: false, hardwareTier: '2 Gameplay Programming', monthlyGrossInr: 50000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
-  { id: 'role_06', role: 'Junior Gameplay Programmer', isDirector: false, hardwareTier: '2 Gameplay Programming', monthlyGrossInr: 40000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
+  { id: 'role_06', role: 'Junior Gameplay Programmer', isDirector: false, hardwareTier: '2 Gameplay Programming', monthlyGrossInr: 50000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
   { id: 'role_07', role: 'Game Designer', isDirector: false, hardwareTier: '3A Direction & Design', monthlyGrossInr: 40000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
   { id: 'role_08', role: '3D Generalist', isDirector: false, hardwareTier: '1 Heavy 3D & Level', monthlyGrossInr: 45000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
-  { id: 'role_09', role: '3D Generalist', isDirector: false, hardwareTier: '1 Heavy 3D & Level', monthlyGrossInr: 47000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
+  { id: 'role_09', role: '3D Generalist', isDirector: false, hardwareTier: '1 Heavy 3D & Level', monthlyGrossInr: 45000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
   { id: 'role_10', role: '3D Generalist', isDirector: false, hardwareTier: '1 Heavy 3D & Level', monthlyGrossInr: 45000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
-  { id: 'role_11', role: 'Level Designer', isDirector: false, hardwareTier: '1 Heavy 3D & Level', monthlyGrossInr: 30000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
+  { id: 'role_11', role: 'Level Designer', isDirector: false, hardwareTier: '1 Heavy 3D & Level', monthlyGrossInr: 40000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
   { id: 'role_12', role: 'UI/UX Designer', isDirector: false, hardwareTier: '3B UI/UX & Audio', monthlyGrossInr: 30000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
   { id: 'role_13', role: 'Sound Designer', isDirector: false, hardwareTier: '3B UI/UX & Audio', monthlyGrossInr: 30000, basicPct: 50, hraPctOfBasic: 40, source: 'LOCKED' },
 ];

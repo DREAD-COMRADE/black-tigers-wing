@@ -31,35 +31,35 @@ describe('Chennai Game Studio 5-Year Budget Spec (Section 11 Checks & Engine)', 
   it('reproduces both worked employer on-cost examples from Section 5', () => {
     const assumptions = createDefaultBudgetAssumptions();
 
-    // Example 1: Level Designer (gross 30,000, basic 15,000) -> 3,921.5 -> 3,922
+    // Example 1: Level Designer (gross 40,000, basic 20,000) -> 4,812
     const levelDesigner = computeRoleMonthly({
       role: PAYROLL_ROLES_LOCKED[10]!,
-      monthlyGross: 30000,
+      monthlyGross: 40000,
       assumptions,
     });
-    expect(levelDesigner.basic).toBe(15000);
-    expect(levelDesigner.employerPf).toBe(1800);
-    expect(levelDesigner.gratuity).toBe(721.5);
+    expect(levelDesigner.basic).toBe(20000);
+    expect(levelDesigner.employerPf).toBe(2400);
+    expect(levelDesigner.gratuity).toBe(962);
     expect(levelDesigner.healthMonthly).toBe(1250);
-    expect(levelDesigner.edliAdmin).toBe(150);
-    expect(levelDesigner.employerOnCostExact).toBe(3921.5);
-    expect(levelDesigner.employerOnCostRounded).toBe(3922);
-    expect(levelDesigner.annualCtc).toBe(407064);
+    expect(levelDesigner.edliAdmin).toBe(200);
+    expect(levelDesigner.employerOnCostExact).toBe(4812);
+    expect(levelDesigner.employerOnCostRounded).toBe(4812);
+    expect(levelDesigner.annualCtc).toBe(537744);
 
-    // Example 2: Game Director (gross 1,00,000, basic 50,000, cap 25,000) -> 6,905
+    // Example 2: Game Director (gross 90,000, basic 45,000, cap 25,000) -> 6,664.5 -> 6,665
     const director = computeRoleMonthly({
       role: PAYROLL_ROLES_LOCKED[0]!,
-      monthlyGross: 100000,
+      monthlyGross: 90000,
       assumptions,
     });
-    expect(director.basic).toBe(50000);
+    expect(director.basic).toBe(45000);
     expect(director.pfWage).toBe(25000);
     expect(director.employerPf).toBe(3000);
-    expect(director.gratuity).toBe(2405);
+    expect(director.gratuity).toBe(2164.5);
     expect(director.healthMonthly).toBe(1250);
     expect(director.edliAdmin).toBe(250);
-    expect(director.employerOnCostRounded).toBe(6905);
-    expect(director.annualCtc).toBe(1282860);
+    expect(director.employerOnCostRounded).toBe(6665);
+    expect(director.annualCtc).toBe(1159980);
   });
 
   it('handles scenario toggles (flat 15%, prudent HW, Director step-up, statutory ceiling, PF cap)', () => {
@@ -75,9 +75,9 @@ describe('Chennai Game Studio 5-Year Budget Spec (Section 11 Checks & Engine)', 
     expect(prudent.annuals[0]!.hardwareCapexAndReserve).toBe(6860887);
     expect(prudent.annuals[1]!.hardwareCapexAndReserve).toBeGreaterThan(270000);
 
-    // Statutory bonus basis toggle (5 eligible roles * ₹7,000 ceiling -> ₹34,985 vs ₹84,966)
+    // Statutory bonus basis toggle (4 eligible roles * ₹7,000 ceiling -> ₹27,988 vs ₹69,972)
     const ceilingBonus = runBudgetModel({ ...base, statutoryBonusBasis: 'statutory_ceiling' });
-    expect(ceilingBonus.y1StatutoryBonus).toBe(34985);
+    expect(ceilingBonus.y1StatutoryBonus).toBe(27988);
 
     // Director step-up from Month 13
     const stepUp = runBudgetModel({

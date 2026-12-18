@@ -35,7 +35,7 @@ describe('Phase 1 — Studio Control System Core', () => {
     const payslips = await db.listPayslips();
 
     expect(people).toHaveLength(13);
-    expect(people.reduce((sum, p) => sum + p.monthlyGross, 0)).toBe(inrToPaise(665000));
+    expect(people.reduce((sum, p) => sum + p.monthlyGross, 0)).toBe(inrToPaise(670000));
 
     // 13 seats * 4 items (workstation, monitor, mount, peripheral) + 14 shared items = 66 assets
     expect(assets).toHaveLength(66);
@@ -50,7 +50,7 @@ describe('Phase 1 — Studio Control System Core', () => {
     expect(calculateCashInHand({ incomes, expenses, payslips })).toBe(0);
   });
 
-  it('Normal month: gross 665000, employee PF 33300, net 631700, employer PF 36075', async () => {
+  it('Normal month: gross 670000, employee PF 34200, net 635800, employer PF 37050', async () => {
     const people = await db.listPeople();
     const salaryChanges = await db.listSalaryChanges();
     const bonuses = await db.listBonuses();
@@ -65,14 +65,14 @@ describe('Phase 1 — Studio Control System Core', () => {
     });
 
     expect(summary.headcount).toBe(13);
-    expect(summary.earnedGross).toBe(inrToPaise(665000));
-    expect(summary.employeePF).toBe(inrToPaise(33300));
+    expect(summary.earnedGross).toBe(inrToPaise(670000));
+    expect(summary.employeePF).toBe(inrToPaise(34200));
     expect(summary.professionalTax).toBe(0);
-    expect(summary.net).toBe(inrToPaise(631700));
-    expect(summary.employerPF).toBe(inrToPaise(36075));
+    expect(summary.net).toBe(inrToPaise(635800));
+    expect(summary.employerPF).toBe(inrToPaise(37050));
   });
 
-  it('August or January: PT 16250, net 615450', async () => {
+  it('August or January: PT 16250, net 619550', async () => {
     const people = await db.listPeople();
     const salaryChanges = await db.listSalaryChanges();
     const bonuses = await db.listBonuses();
@@ -90,11 +90,11 @@ describe('Phase 1 — Studio Control System Core', () => {
       });
 
       expect(summary.professionalTax).toBe(inrToPaise(16250));
-      expect(summary.net).toBe(inrToPaise(615450));
+      expect(summary.net).toBe(inrToPaise(619550));
     }
   });
 
-  it('Director, normal month: net 97000. In August: 95750', async () => {
+  it('Director, normal month: net 87000. In August: 85750', async () => {
     const people = await db.listPeople();
     const director = people.find((p) => p.role === 'Game Director');
     expect(director).toBeDefined();
@@ -105,14 +105,14 @@ describe('Phase 1 — Studio Control System Core', () => {
       person: fullYearDirector,
       month: '2026-12',
     });
-    expect(normalRes.net).toBe(inrToPaise(97000));
+    expect(normalRes.net).toBe(inrToPaise(87000));
 
     const augRes = calculatePayslip({
       person: fullYearDirector,
       month: '2026-08',
     });
     expect(augRes.professionalTax).toBe(inrToPaise(1250));
-    expect(augRes.net).toBe(inrToPaise(95750));
+    expect(augRes.net).toBe(inrToPaise(85750));
   });
 
   it('Programmer with 2 unpaid days in a 30-day month: earned 46666.67, PF 2800, net 43866.67', async () => {
@@ -180,7 +180,7 @@ describe('Phase 1 — Studio Control System Core', () => {
     const realRunningCosts = await db.listRunningCosts();
     const realStages = await db.listStages();
 
-    expect(realPeople[0]!.monthlyGross).toBe(inrToPaise(100000));
+    expect(realPeople[0]!.monthlyGross).toBe(inrToPaise(90000));
     expect(realRunningCosts.find((r) => r.id === 'rc_rent')!.amount).toBe(inrToPaise(200000));
     expect(realStages[0]!.amount).toBe(inrToPaise(30470000));
   });

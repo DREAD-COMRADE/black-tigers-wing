@@ -62,7 +62,18 @@ import {
 } from '../utils/employeeId';
 import { DEFAULT_PERFORMANCE_TIERS, createDefaultPlanExtras } from '../utils/studioPlan';
 
-const CURRENT_SPEC_VERSION = '2026-12-15-art-3dgen';
+const CURRENT_SPEC_VERSION = '2026-12-18-salary-rebalance';
+
+const REBALANCED_GROSS_UPGRADE_INR: Record<
+  string,
+  { prevAmountsInr: number[]; nextAmountInr: number }
+> = {
+  per_01: { prevAmountsInr: [100000], nextAmountInr: 90000 },
+  per_04: { prevAmountsInr: [48000, 70000], nextAmountInr: 45000 },
+  per_06: { prevAmountsInr: [40000], nextAmountInr: 50000 },
+  per_09: { prevAmountsInr: [47000, 35000], nextAmountInr: 45000 },
+  per_11: { prevAmountsInr: [30000], nextAmountInr: 40000 },
+};
 
 export class StudioDexieDB extends Dexie {
   people!: Table<Person, string>;
@@ -179,21 +190,43 @@ export class StudioDatabase {
           return;
         }
 
-        // Safely backfill 9-tag 3D Generalist specializations on existing active workspaces
+        // Safely backfill 9-tag 3D Generalist specializations & rebalanced baseline salaries on existing workspaces
         const peopleToUpdate: Person[] = [];
         for (const p of existingPeople) {
           const artSeat = REBALANCED_ART_BY_PERSON_ID.get(p.id);
-          if (!artSeat) continue;
-          if (!p.primarySpecializations || p.primarySpecializations.length === 0) {
+          const salaryUpgrade = REBALANCED_GROSS_UPGRADE_INR[p.id];
+          let nextPerson = p;
+          let changed = false;
+
+          if (artSeat && (!p.primarySpecializations || p.primarySpecializations.length === 0)) {
             const hasLegacyTitle = p.role === artSeat.legacyRole;
-            peopleToUpdate.push({
-              ...p,
-              legacyRole: p.legacyRole ?? artSeat.legacyRole,
-              role: hasLegacyTitle && slipCount === 0 ? artSeat.unifiedRole : p.role,
+            nextPerson = {
+              ...nextPerson,
+              legacyRole: nextPerson.legacyRole ?? artSeat.legacyRole,
+              role: hasLegacyTitle && slipCount === 0 ? artSeat.unifiedRole : nextPerson.role,
               primarySpecializations: [...artSeat.primarySpecializations],
               supportSpecializations: [...artSeat.supportSpecializations],
-              specializationNotes: p.specializationNotes ?? artSeat.specializationNotes,
-            });
+              specializationNotes: nextPerson.specializationNotes ?? artSeat.specializationNotes,
+            };
+            changed = true;
+          }
+
+          if (
+            salaryUpgrade &&
+            slipCount === 0 &&
+            salaryUpgrade.prevAmountsInr.some(
+              (amt) => Math.round(nextPerson.monthlyGross / 100) === amt,
+            )
+          ) {
+            nextPerson = {
+              ...nextPerson,
+              monthlyGross: salaryUpgrade.nextAmountInr * 100,
+            };
+            changed = true;
+          }
+
+          if (changed) {
+            peopleToUpdate.push(nextPerson);
           }
         }
         if (peopleToUpdate.length > 0) {

@@ -89,7 +89,7 @@ describe('Relational blueprint: Hardware Cart, Merit Pool Guardrail & Budget Buc
   it('enforces the 9% non-director merit pool cap and flags overages', async () => {
     const db = new StudioDatabase(MAIN_DB);
     const people = await db.listPeople();
-    // Non-director base = ₹6,65,000 - ₹1,00,000 Director = ₹5,65,000/mo -> ₹67,80,000/yr; 9% = ₹6,10,200
+    // Non-director base = ₹6,70,000 - ₹90,000 Director = ₹5,80,000/mo -> ₹69,60,000/yr; 9% = ₹6,26,400
     const basePool = calculateMeritPoolSummary({
       people,
       salaryChanges: [],
@@ -97,9 +97,9 @@ describe('Relational blueprint: Hardware Cart, Merit Pool Guardrail & Budget Buc
       meritPoolPercent: 9,
     });
     expect(basePool.nonDirectorCount).toBe(12);
-    expect(basePool.nonDirectorAnnualBase).toBe(inrToPaise(6780000));
-    expect(basePool.meritPoolCap).toBe(inrToPaise(610200));
-    expect(basePool.meritPoolRemaining).toBe(inrToPaise(610200));
+    expect(basePool.nonDirectorAnnualBase).toBe(inrToPaise(6960000));
+    expect(basePool.meritPoolCap).toBe(inrToPaise(626400));
+    expect(basePool.meritPoolRemaining).toBe(inrToPaise(626400));
     expect(basePool.isOverCap).toBe(false);
 
     // Retention lump-sum release bonus does NOT consume Merit Pool
@@ -118,7 +118,7 @@ describe('Relational blueprint: Hardware Cart, Merit Pool Guardrail & Budget Buc
     });
     expect(afterRetRelease.approvedUsed).toBe(0);
 
-    // Propose & approve a large raise that exceeds ₹6,10,200/yr (+₹55,000/mo = +₹6,60,000/yr)
+    // Propose & approve a large raise that exceeds ₹6,26,400/yr (+₹55,000/mo = +₹6,60,000/yr)
     const prop = await db.proposeSalaryChange({
       person: 'per_05',
       oldGross: inrToPaise(50000),
@@ -147,7 +147,7 @@ describe('Relational blueprint: Hardware Cart, Merit Pool Guardrail & Budget Buc
       meritPoolPercent: 9,
     });
     expect(overCapPool.isOverCap).toBe(true);
-    expect(overCapPool.meritPoolRemaining).toBe(inrToPaise(610200 - 660000));
+    expect(overCapPool.meritPoolRemaining).toBe(inrToPaise(626400 - 660000));
   });
 
   it('computes Allocated vs Committed vs Actual buckets excluding Recoverable Cash from burn', async () => {

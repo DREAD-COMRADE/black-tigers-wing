@@ -101,7 +101,7 @@ export function createDefaultPlanExtras(): StudioPlanExtras {
     meritPoolPercent: 9,
     performanceTiers: DEFAULT_PERFORMANCE_TIERS,
     hardwareCartAllocatedBudget: inrToPaise(5821938),
-    specVersion: '2026-12-15-art-3dgen',
+    specVersion: '2026-12-18-salary-rebalance',
     section5Allowances: [
       {
         id: 's5_mkt',

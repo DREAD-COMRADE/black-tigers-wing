@@ -21,7 +21,7 @@ describe('Retention holdback, milestone incentives & 5-year studio plan', () => 
 
   it('deducts 5% retention after statutory PF without changing PF/PT/TDS (Director excluded)', () => {
     const seed = createSeedData();
-    const director = seed.people[0]!; // Director ₹1,00,000 gross, retentionPercent 0
+    const director = seed.people[0]!; // Director ₹90,000 gross, retentionPercent 0
     const leadProg = seed.people[1]!; // Lead Gameplay Prog ₹90,000 gross, retentionPercent 5
 
     const dirSlip = calculatePayslip({
@@ -30,7 +30,7 @@ describe('Retention holdback, milestone incentives & 5-year studio plan', () => 
       applyRetention: true,
     });
     expect(dirSlip.retentionHoldback).toBe(0);
-    expect(dirSlip.net).toBe(inrToPaise(97000));
+    expect(dirSlip.net).toBe(inrToPaise(87000));
 
     const baselineLead = calculatePayslip({
       person: leadProg,
@@ -59,10 +59,10 @@ describe('Retention holdback, milestone incentives & 5-year studio plan', () => 
       advances: [],
       applyRetention: true,
     });
-    expect(teamPreview.summary.earnedGross).toBe(inrToPaise(665000));
-    expect(teamPreview.summary.retentionHoldback).toBe(inrToPaise(28250)); // 5% of ₹5,65,000 non-director gross
-    expect(teamPreview.summary.employeePF).toBe(inrToPaise(33300));
-    expect(teamPreview.summary.net).toBe(inrToPaise(631700 - 28250));
+    expect(teamPreview.summary.earnedGross).toBe(inrToPaise(670000));
+    expect(teamPreview.summary.retentionHoldback).toBe(inrToPaise(29000)); // 5% of ₹5,80,000 non-director gross
+    expect(teamPreview.summary.employeePF).toBe(inrToPaise(34200));
+    expect(teamPreview.summary.net).toBe(inrToPaise(635800 - 29000));
   });
 
   it('tracks 12-month completion lump sum vs forfeiture on early exit', async () => {
@@ -126,12 +126,12 @@ describe('Retention holdback, milestone incentives & 5-year studio plan', () => 
     const directorS1 = seededIncentives.find(
       (i) => i.person === 'per_01' && i.milestoneKey === 'stage_1_vertical_slice',
     )!;
-    // Director annual gross = 1,00,000 * 12 = 12,00,000; 5% = 60,000
-    expect(directorS1.targetAmount).toBe(inrToPaise(60000));
+    // Director annual gross = 90,000 * 12 = 10,80,000; 5% = 54,000
+    expect(directorS1.targetAmount).toBe(inrToPaise(54000));
 
     const { incentive, bonus } = await db.approveIncentiveToBonus(directorS1.id);
     expect(incentive.status).toBe('approved');
-    expect(bonus.amount).toBe(inrToPaise(60000));
+    expect(bonus.amount).toBe(inrToPaise(54000));
     expect(bonus.status).toBe('approved');
     expect((await db.listBonuses()).some((b) => b.id === bonus.id)).toBe(true);
   });
@@ -146,10 +146,10 @@ describe('Retention holdback, milestone incentives & 5-year studio plan', () => 
     });
 
     const y1 = compPlan.years[0]!;
-    expect(y1.grossAnnual).toBe(inrToPaise(7980000));
-    expect(y1.employerPfAnnual).toBe(inrToPaise(432900));
+    expect(y1.grossAnnual).toBe(inrToPaise(8040000));
+    expect(y1.employerPfAnnual).toBe(inrToPaise(444600));
     expect(y1.healthInsuranceAnnual).toBe(inrToPaise(195000));
-    expect(y1.retentionHeldAnnual).toBe(inrToPaise(339000));
+    expect(y1.retentionHeldAnnual).toBe(inrToPaise(348000));
 
     const y5 = compPlan.years[4]!;
     expect(paiseToInr(y5.grossAnnual)).toBeGreaterThan(11_200_000);
