@@ -4,12 +4,14 @@ import {
   Bug,
   HardDrive,
   LayoutDashboard,
+  Lock,
   Menu,
   Moon,
   Plus,
   Receipt,
   Search,
   Settings2,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   Sun,
@@ -21,10 +23,15 @@ import {
 import { Toaster } from 'sonner';
 import { CommandPalette } from './components/CommandPalette';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { AdminGateCard, AdminLoginModal } from './components/PasscodeLock';
 import { QuickAddModal, type QuickAddKind } from './components/QuickAddModal';
 import { getThemeTokens, ThemeContext } from './components/ThemeContext';
 import { DashboardSkeleton } from './components/ui/Skeleton';
-import { DEFAULT_STUDIO_NAME, STUDIO_TAMIL_NAME } from './db/seedData';
+import {
+  DEFAULT_STUDIO_NAME,
+  DEFAULT_STUDIO_PASSCODE_HASH,
+  STUDIO_TAMIL_NAME,
+} from './db/seedData';
 import { studioDb } from './db/studioDb';
 import { MAIN_DB, activeDbName, listDrafts, switchTo } from './db/workspaces';
 import { AnalyticsScreen } from './screens/AnalyticsScreen';
@@ -123,6 +130,8 @@ interface AppDataState {
   changeLogs: ChangeLog[];
 }
 
+const ADMIN_SESSION_KEY = 'btw.admin.unlocked.hash';
+
 export function App() {
   const [dark, setDark] = useState(true);
   const [route, setRoute] = useState<NavRoute>(() => loadSavedRoute());
@@ -132,6 +141,8 @@ export function App() {
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [showAdminLogin, setShowAdminLogin] = useState(false);
   const addMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [data, setData] = useState<AppDataState>({
@@ -243,6 +254,14 @@ export function App() {
         studioDb.listChangeLogs(200),
       ]);
 
+      const expectedHash = settings.passcodeHash || DEFAULT_STUDIO_PASSCODE_HASH;
+      if (
+        typeof sessionStorage !== 'undefined' &&
+        sessionStorage.getItem(ADMIN_SESSION_KEY) === expectedHash
+      ) {
+        setIsAdmin(true);
+      }
+
       setData({
         loading: false,
         error: null,
@@ -287,9 +306,37 @@ export function App() {
     }
   }, [dark]);
 
+  const effectiveAdminHash = data.settings?.passcodeHash || DEFAULT_STUDIO_PASSCODE_HASH;
+
+  useEffect(() => {
+    if (isAdmin && typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(ADMIN_SESSION_KEY, effectiveAdminHash);
+    }
+  }, [isAdmin, effectiveAdminHash]);
+
+  const unlockAdmin = useCallback(() => {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(ADMIN_SESSION_KEY, effectiveAdminHash);
+    }
+    setIsAdmin(true);
+    setShowAdminLogin(false);
+  }, [effectiveAdminHash]);
+
+  const lockAdmin = useCallback(() => {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    }
+    setIsAdmin(false);
+    setCommandOpen(false);
+    setQuickAdd(null);
+    setShowAddMenu(false);
+    navigate({ section: 'home', tab: 'overview' });
+    notify.info('Switched to Public Overview', 'Admin controls locked');
+  }, [navigate]);
+
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (isAdmin && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandOpen((open) => !open);
       } else if (e.key === 'Escape' && showAddMenu) {
@@ -298,7 +345,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showAddMenu]);
+  }, [isAdmin, showAddMenu]);
 
   useEffect(() => {
     if (!showAddMenu) return;
@@ -451,6 +498,7 @@ export function App() {
           <nav className="flex-1 p-2.5 space-y-1 overflow-y-auto" aria-label="Primary sections">
             {NAV_SECTIONS.map((sec) => {
               const active = route.section === sec.id;
+              const lockedSection = !isAdmin && sec.id !== 'home';
               return (
                 <button
                   key={sec.id}
@@ -470,18 +518,22 @@ export function App() {
                     </span>
                     <span className="text-xs font-medium truncate">{sec.label}</span>
                   </span>
-                  {sec.tabs.length > 1 && (
-                    <span
-                      className={`px-1.5 py-0.5 text-[10px] font-mono rounded ${
-                        active
-                          ? dark
-                            ? 'bg-zinc-900/15 text-zinc-900'
-                            : 'bg-white/20 text-white'
-                          : tokens.muted
-                      }`}
-                    >
-                      {sec.tabs.length}
-                    </span>
+                  {lockedSection ? (
+                    <Lock className={`w-3 h-3 shrink-0 ${active ? 'opacity-70' : tokens.muted}`} />
+                  ) : (
+                    sec.tabs.length > 1 && (
+                      <span
+                        className={`px-1.5 py-0.5 text-[10px] font-mono rounded ${
+                          active
+                            ? dark
+                              ? 'bg-zinc-900/15 text-zinc-900'
+                              : 'bg-white/20 text-white'
+                            : tokens.muted
+                        }`}
+                      >
+                        {sec.tabs.length}
+                      </span>
+                    )
                   )}
                 </button>
               );
@@ -490,9 +542,13 @@ export function App() {
 
           <div className={`p-3 border-t ${tokens.border} space-y-1`}>
             <div className="flex items-center justify-between text-[11px]">
-              <span className={tokens.muted}>Workspace</span>
-              <span className={`px-1.5 py-0.5 text-[10px] ${tokens.badge}`}>
-                {activeDraft ? `Draft: ${activeDraft.name}` : 'Main · ₹ INR'}
+              <span className={tokens.muted}>Access</span>
+              <span className={`px-1.5 py-0.5 text-[10px] ${isAdmin ? tokens.badgeSuccess : tokens.badge}`}>
+                {isAdmin
+                  ? activeDraft
+                    ? `Admin · ${activeDraft.name}`
+                    : 'Admin · ₹ INR'
+                  : 'Public · Read-Only'}
               </span>
             </div>
           </div>
@@ -517,37 +573,45 @@ export function App() {
                 <span>Menu</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setCommandOpen(true)}
-                className={`flex-1 min-w-0 sm:max-w-xs px-3 py-1.5 text-xs ${tokens.input} flex items-center justify-between gap-2 cursor-pointer text-left`}
-              >
-                <span className={`flex items-center gap-2 min-w-0 truncate ${tokens.muted}`}>
-                  <Search className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">Search studio, people, hardware...</span>
-                </span>
-                <kbd
-                  className={`hidden sm:inline-flex px-1.5 py-0.5 text-[10px] font-mono rounded border shrink-0 ${
-                    dark
-                      ? 'border-zinc-700 bg-zinc-900 text-zinc-400'
-                      : 'border-zinc-300 bg-zinc-100 text-zinc-600'
-                  }`}
-                >
-                  Ctrl K
-                </kbd>
-              </button>
-
-              {/* Mobile quick + Add button stays visible on row 1 */}
-              <div className="relative sm:hidden shrink-0">
+              {isAdmin ? (
                 <button
                   type="button"
-                  onClick={() => setShowAddMenu((s) => !s)}
-                  className={`px-2.5 py-1.5 text-xs ${tokens.btnPrimary} cursor-pointer`}
+                  onClick={() => setCommandOpen(true)}
+                  className={`flex-1 min-w-0 sm:max-w-xs px-3 py-1.5 text-xs ${tokens.input} flex items-center justify-between gap-2 cursor-pointer text-left`}
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add</span>
+                  <span className={`flex items-center gap-2 min-w-0 truncate ${tokens.muted}`}>
+                    <Search className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Search studio, people, hardware...</span>
+                  </span>
+                  <kbd
+                    className={`hidden sm:inline-flex px-1.5 py-0.5 text-[10px] font-mono rounded border shrink-0 ${
+                      dark
+                        ? 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                        : 'border-zinc-300 bg-zinc-100 text-zinc-600'
+                    }`}
+                  >
+                    Ctrl K
+                  </kbd>
                 </button>
-              </div>
+              ) : (
+                <span className={`px-2.5 py-1 text-[11px] ${tokens.badge}`}>
+                  Public Overview
+                </span>
+              )}
+
+              {/* Mobile quick + Add button stays visible on row 1 (Admin only) */}
+              {isAdmin && (
+                <div className="relative sm:hidden shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddMenu((s) => !s)}
+                    className={`px-2.5 py-1.5 text-xs ${tokens.btnPrimary} cursor-pointer`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2" ref={addMenuRef}>
@@ -559,18 +623,20 @@ export function App() {
                 className={`px-2.5 py-1.5 text-xs ${tokens.input}`}
               />
 
-              <div className="relative hidden sm:block">
-                <button
-                  type="button"
-                  onClick={() => setShowAddMenu((s) => !s)}
-                  className={`px-3 py-1.5 text-xs ${tokens.btnPrimary} cursor-pointer`}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add</span>
-                </button>
-              </div>
+              {isAdmin && (
+                <div className="relative hidden sm:block">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddMenu((s) => !s)}
+                    className={`px-3 py-1.5 text-xs ${tokens.btnPrimary} cursor-pointer`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </button>
+                </div>
+              )}
 
-              {showAddMenu && (
+              {isAdmin && showAddMenu && (
                 <div
                   className={`fixed sm:absolute right-3 sm:right-32 top-24 sm:top-12 z-50 w-44 border rounded-xl shadow-xl overflow-hidden animate-modal-in ${tokens.surface}`}
                 >
@@ -610,20 +676,48 @@ export function App() {
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={() => navigate({ section: 'system', tab: 'settings' })}
-                className={`px-2.5 py-1.5 text-xs gap-1.5 ${
-                  backupState.overdue ? tokens.badgeStrong : tokens.badgeSuccess
-                } cursor-pointer`}
-              >
-                {backupState.overdue ? (
-                  <ShieldAlert className="w-3.5 h-3.5" />
-                ) : (
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                )}
-                <span>{backupState.text}</span>
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => navigate({ section: 'system', tab: 'settings' })}
+                  className={`px-2.5 py-1.5 text-xs gap-1.5 ${
+                    backupState.overdue ? tokens.badgeStrong : tokens.badgeSuccess
+                  } cursor-pointer`}
+                >
+                  {backupState.overdue ? (
+                    <ShieldAlert className="w-3.5 h-3.5" />
+                  ) : (
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                  )}
+                  <span>{backupState.text}</span>
+                </button>
+              )}
+
+              {isAdmin ? (
+                <>
+                  <span className={`hidden md:inline-flex px-2 py-1 text-[11px] gap-1 ${tokens.badgeSuccess}`}>
+                    <Shield className="w-3 h-3" />
+                    <span>Admin</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={lockAdmin}
+                    className={`px-2.5 py-1.5 text-xs ${tokens.btnSecondary} cursor-pointer`}
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Lock</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowAdminLogin(true)}
+                  className={`px-3 py-1.5 text-xs ${tokens.btnPrimary} cursor-pointer`}
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Admin Login</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -655,81 +749,108 @@ export function App() {
           )}
 
           {/* Section Header + Tabs */}
-          <div className={`no-print border-b ${tokens.border} px-4 sm:px-6 pt-4`}>
-            <div className="max-w-7xl mx-auto">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2.5">
-                <div>
-                  <h1 className="text-lg font-semibold tracking-tight">
-                    {currentSection.label}
-                  </h1>
-                  <p className={`text-xs ${tokens.muted}`}>{SECTION_SUBTITLES[route.section]}</p>
+          {(() => {
+            const isPublicRoute = route.section === 'home' && route.tab === 'overview';
+            return (
+              <>
+                <div className={`no-print border-b ${tokens.border} px-4 sm:px-6 pt-4`}>
+                  <div className="max-w-7xl mx-auto">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2.5">
+                      <div>
+                        <h1 className="text-lg font-semibold tracking-tight flex items-center gap-2">
+                          <span>{currentSection.label}</span>
+                          {!isAdmin && !isPublicRoute && (
+                            <span className={`px-2 py-0.5 text-[10px] ${tokens.badge}`}>
+                              <Lock className="w-3 h-3 mr-1" />
+                              Admin Only
+                            </span>
+                          )}
+                        </h1>
+                        <p className={`text-xs ${tokens.muted}`}>{SECTION_SUBTITLES[route.section]}</p>
+                      </div>
+                    </div>
+
+                    {(isAdmin || isPublicRoute) && (
+                      <div
+                        className="flex items-center gap-1 overflow-x-auto"
+                        role="tablist"
+                        aria-label={`${currentSection.label} tabs`}
+                      >
+                        {currentSection.tabs.map((tab) => {
+                          const active = route.tab === tab.id;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={active}
+                              onClick={() => selectTab(tab.id)}
+                              className={`px-3 py-2 text-xs font-medium whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                                active
+                                  ? tokens.dark
+                                    ? 'border-zinc-100 text-zinc-100'
+                                    : 'border-zinc-950 text-zinc-950'
+                                  : `border-transparent ${tokens.muted} hover:opacity-85`
+                              }`}
+                            >
+                              {tab.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              <div
-                className="flex items-center gap-1 overflow-x-auto"
-                role="tablist"
-                aria-label={`${currentSection.label} tabs`}
-              >
-                {currentSection.tabs.map((tab) => {
-                  const active = route.tab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => selectTab(tab.id)}
-                      className={`px-3 py-2 text-xs font-medium whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
-                        active
-                          ? tokens.dark
-                            ? 'border-zinc-100 text-zinc-100'
-                            : 'border-zinc-950 text-zinc-950'
-                          : `border-transparent ${tokens.muted} hover:opacity-85`
+                {/* Screen Body */}
+                <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto min-w-0">
+                  {data.loading && <DashboardSkeleton />}
+                  {data.error && (
+                    <div className={`p-4 border rounded-xl ${tokens.surface} text-xs`}>
+                      {data.error}
+                    </div>
+                  )}
+
+                  {!data.loading && !data.error && data.settings && !isAdmin && !isPublicRoute && (
+                    <AdminGateCard
+                      studioName={data.settings.studioName}
+                      tamilName={STUDIO_TAMIL_NAME}
+                      passcodeHash={effectiveAdminHash}
+                      sectionLabel={`${currentSection.label} · ${
+                        currentSection.tabs.find((t) => t.id === route.tab)?.label ?? route.tab
                       }`}
+                      onUnlock={unlockAdmin}
+                      onBackToOverview={() => navigate({ section: 'home', tab: 'overview' })}
+                    />
+                  )}
+
+                  {!data.loading && !data.error && data.settings && (isAdmin || isPublicRoute) && (
+                    <ErrorBoundary
+                      resetKey={`${route.section}/${route.tab}`}
+                      onGoHome={() => navigate({ section: 'home', tab: 'overview' })}
                     >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+                      {route.tab === 'overview' && (
+                        <HomeScreen
+                          selectedMonth={selectedMonth}
+                          settings={data.settings}
+                          people={data.people}
+                          salaryChanges={data.salaryChanges}
+                          payrollRuns={data.payrollRuns}
+                          payslips={data.payslips}
+                          advances={data.advances}
+                          incomes={data.incomes}
+                          expenses={data.expenses}
+                          runningCosts={data.runningCosts}
+                          assets={data.assets}
+                          defects={data.defects}
+                          stages={data.stages}
+                          onNavigate={navigateToTarget}
+                          isAdmin={isAdmin}
+                          onOpenAdminLogin={() => setShowAdminLogin(true)}
+                        />
+                      )}
 
-          {/* Screen Body */}
-          <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto min-w-0">
-            {data.loading && <DashboardSkeleton />}
-            {data.error && (
-              <div className={`p-4 border rounded-xl ${tokens.surface} text-xs`}>
-                {data.error}
-              </div>
-            )}
-
-            {!data.loading && !data.error && data.settings && (
-              <ErrorBoundary
-                resetKey={`${route.section}/${route.tab}`}
-                onGoHome={() => navigate({ section: 'home', tab: 'overview' })}
-              >
-                {route.tab === 'overview' && (
-                  <HomeScreen
-                    selectedMonth={selectedMonth}
-                    settings={data.settings}
-                    people={data.people}
-                    salaryChanges={data.salaryChanges}
-                    payrollRuns={data.payrollRuns}
-                    payslips={data.payslips}
-                    advances={data.advances}
-                    incomes={data.incomes}
-                    expenses={data.expenses}
-                    runningCosts={data.runningCosts}
-                    assets={data.assets}
-                    defects={data.defects}
-                    stages={data.stages}
-                    onNavigate={navigateToTarget}
-                  />
-                )}
-
-                {route.tab === 'ledger' && (
+                      {isAdmin && route.tab === 'ledger' && (
                   <MoneyScreen
                     incomes={data.incomes}
                     expenses={data.expenses}
@@ -859,42 +980,58 @@ export function App() {
 
                 {route.tab === 'workspaces' && <WorkspacesScreen onRefresh={refresh} />}
 
-                {route.tab === 'settings' && (
+                {isAdmin && route.tab === 'settings' && (
                   <SettingsScreen
                     settings={data.settings}
                     changeLogs={data.changeLogs}
                     onRefresh={refresh}
-                    onLockNow={() => {}}
+                    onLockNow={lockAdmin}
                   />
                 )}
               </ErrorBoundary>
             )}
           </main>
+              </>
+            );
+          })()}
         </div>
 
-        <QuickAddModal
-          kind={quickAdd}
-          onClose={() => setQuickAdd(null)}
-          onSaved={refresh}
-          categories={data.settings?.categories ?? []}
-          stages={data.stages}
-          assets={data.assets}
-          people={data.people}
-        />
+        {isAdmin && (
+          <>
+            <QuickAddModal
+              kind={quickAdd}
+              onClose={() => setQuickAdd(null)}
+              onSaved={refresh}
+              categories={data.settings?.categories ?? []}
+              stages={data.stages}
+              assets={data.assets}
+              people={data.people}
+            />
 
-        <CommandPalette
-          open={commandOpen}
-          onClose={() => setCommandOpen(false)}
-          people={data.people}
-          assets={data.assets}
-          hardwareCartItems={data.hardwareCartItems}
-          expenses={data.expenses}
-          defects={data.defects}
-          runningCosts={data.runningCosts}
-          onNavigate={navigateToTarget}
-          onQuickAdd={(kind) => setQuickAdd(kind)}
-          onToggleTheme={toggleTheme}
-          dark={dark}
+            <CommandPalette
+              open={commandOpen}
+              onClose={() => setCommandOpen(false)}
+              people={data.people}
+              assets={data.assets}
+              hardwareCartItems={data.hardwareCartItems}
+              expenses={data.expenses}
+              defects={data.defects}
+              runningCosts={data.runningCosts}
+              onNavigate={navigateToTarget}
+              onQuickAdd={(kind) => setQuickAdd(kind)}
+              onToggleTheme={toggleTheme}
+              dark={dark}
+            />
+          </>
+        )}
+
+        <AdminLoginModal
+          open={showAdminLogin}
+          studioName={data.settings?.studioName ?? DEFAULT_STUDIO_NAME}
+          tamilName={STUDIO_TAMIL_NAME}
+          passcodeHash={effectiveAdminHash}
+          onClose={() => setShowAdminLogin(false)}
+          onUnlock={unlockAdmin}
         />
       </div>
     </ThemeContext.Provider>

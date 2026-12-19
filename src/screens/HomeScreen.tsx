@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Activity, Bell, CalendarClock, ChevronRight, Wallet } from 'lucide-react';
+import { Activity, Bell, CalendarClock, ChevronRight, Lock, Wallet } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -57,6 +57,8 @@ interface HomeScreenProps {
   defects: Defect[];
   stages: Stage[];
   onNavigate: (tab: string) => void;
+  isAdmin?: boolean;
+  onOpenAdminLogin?: () => void;
 }
 
 export function HomeScreen({
@@ -74,6 +76,8 @@ export function HomeScreen({
   defects,
   stages,
   onNavigate,
+  isAdmin = true,
+  onOpenAdminLogin,
 }: HomeScreenProps) {
   const t = useTheme();
   const asOfDate = `${selectedMonth}-15`;
@@ -296,6 +300,32 @@ export function HomeScreen({
 
   return (
     <div className="space-y-6">
+      {!isAdmin && (
+        <div
+          className={`border rounded-xl p-3.5 sm:px-4 flex flex-wrap items-center justify-between gap-3 ${t.surfaceMuted}`}
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Lock className={`w-4 h-4 shrink-0 mt-0.5 ${t.muted}`} />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold">Public Overview (Read-Only)</p>
+              <p className={`text-xs ${t.muted}`}>
+                High-level studio summary. Detailed finances, team salaries, hardware procurement, simulator, and editing require Admin login.
+              </p>
+            </div>
+          </div>
+          {onOpenAdminLogin && (
+            <button
+              type="button"
+              onClick={onOpenAdminLogin}
+              className={`px-3 py-1.5 text-xs ${t.btnPrimary} cursor-pointer shrink-0`}
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Admin Login</span>
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className={`${t.card} space-y-3`}>
           <div className="flex items-center justify-between gap-2">
@@ -447,16 +477,21 @@ export function HomeScreen({
               <button
                 key={idx}
                 type="button"
-                onClick={() => onNavigate(al.screen)}
+                onClick={() => (isAdmin ? onNavigate(al.screen) : onOpenAdminLogin?.())}
+                title={isAdmin ? undefined : 'Admin login required to open details'}
                 className={`group w-full text-left p-2.5 border border-l-2 border-l-zinc-500/70 rounded-lg ${t.surfaceMuted} ${t.hoverRow} cursor-pointer flex items-center justify-between gap-2`}
               >
                 <div className="min-w-0">
                   <p className="text-xs font-semibold">{al.label}</p>
                   <p className={`text-xs mt-0.5 ${t.muted}`}>{al.detail}</p>
                 </div>
-                <ChevronRight
-                  className={`w-4 h-4 shrink-0 ${t.muted} group-hover:translate-x-0.5 transition-transform`}
-                />
+                {isAdmin ? (
+                  <ChevronRight
+                    className={`w-4 h-4 shrink-0 ${t.muted} group-hover:translate-x-0.5 transition-transform`}
+                  />
+                ) : (
+                  <Lock className={`w-3.5 h-3.5 shrink-0 ${t.muted}`} />
+                )}
               </button>
             ))}
             {alerts.length === 0 && (
