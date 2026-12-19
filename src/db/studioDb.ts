@@ -66,9 +66,19 @@ import {
   maxSequenceInCodes,
   nextEmployeeId,
 } from '../utils/employeeId';
-import { DEFAULT_PERFORMANCE_TIERS, createDefaultPlanExtras } from '../utils/studioPlan';
+import {
+  DEFAULT_PERFORMANCE_TIERS,
+  PDF_STAGE_ALLOCATIONS,
+  createDefaultPlanExtras,
+} from '../utils/studioPlan';
 
-const CURRENT_SPEC_VERSION = '2026-12-19-no-passcode';
+const CURRENT_SPEC_VERSION = '2026-12-19-funding-890cr';
+
+const PREV_STAGE_AMOUNTS_PAISE: Record<string, number> = {
+  stg_01: 30470000 * 100,
+  stg_02: 15300000 * 100,
+  stg_03: 35166000 * 100,
+};
 
 const REBALANCED_GROSS_UPGRADE_INR: Record<
   string,
@@ -242,6 +252,25 @@ export class StudioDatabase {
         }
         if (peopleToUpdate.length > 0) {
           await this.db.people.bulkPut(peopleToUpdate);
+        }
+
+        // Safely migrate untouched Stage 1-3 baselines from ₹8.09 Cr to ₹8.90 Cr
+        const existingStages = await this.db.stages.toArray();
+        const stagesToUpdate: Stage[] = [];
+        for (const st of existingStages) {
+          const prevAmt = PREV_STAGE_AMOUNTS_PAISE[st.id];
+          const alloc = PDF_STAGE_ALLOCATIONS.find((a) => a.id === st.id);
+          if (prevAmt !== undefined && alloc && st.amount === prevAmt) {
+            stagesToUpdate.push({
+              ...st,
+              amount: alloc.targetAmount,
+              notes: `${alloc.window}. ${alloc.notes}`,
+              updated: new Date().toISOString(),
+            });
+          }
+        }
+        if (stagesToUpdate.length > 0) {
+          await this.db.stages.bulkPut(stagesToUpdate);
         }
       }
 

@@ -45,7 +45,7 @@ describe('Phase 1 — Studio Control System Core', () => {
     expect(calculateMonthlyRunningCostTotal(runningCosts)).toBe(inrToPaise(402600));
 
     expect(stages).toHaveLength(3);
-    expect(stages.reduce((sum, s) => sum + s.amount, 0)).toBe(inrToPaise(80936000));
+    expect(stages.reduce((sum, s) => sum + s.amount, 0)).toBe(inrToPaise(89000000));
 
     expect(calculateCashInHand({ incomes, expenses, payslips })).toBe(0);
   });
@@ -182,7 +182,7 @@ describe('Phase 1 — Studio Control System Core', () => {
 
     expect(realPeople[0]!.monthlyGross).toBe(inrToPaise(90000));
     expect(realRunningCosts.find((r) => r.id === 'rc_rent')!.amount).toBe(inrToPaise(200000));
-    expect(realStages[0]!.amount).toBe(inrToPaise(30470000));
+    expect(realStages[0]!.amount).toBe(inrToPaise(35000000));
   });
 
   it('Editing an approved payslip is blocked', async () => {

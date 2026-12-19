@@ -156,7 +156,7 @@ describe('Retention holdback, milestone incentives & 5-year studio plan', () => 
 
     // Stage 1-3 + Setup + Section 5 reconciliation
     const stageSum = seed.stages.reduce((s, st) => s + st.amount, 0);
-    expect(stageSum).toBe(inrToPaise(80936000));
+    expect(stageSum).toBe(inrToPaise(89000000));
     expect(PDF_SETUP_SUMMARY.totalSetupWithGenerator).toBe(inrToPaise(6296496));
     expect(PDF_SETUP_SUMMARY.totalSetupWithoutGenerator).toBe(inrToPaise(5746496));
     expect(PDF_STAGE_ALLOCATIONS[0]!.gate).toContain('vertical slice');
