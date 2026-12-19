@@ -4,7 +4,6 @@ import {
   Bug,
   HardDrive,
   LayoutDashboard,
-  Lock,
   Menu,
   Moon,
   Plus,
@@ -22,7 +21,6 @@ import {
 import { Toaster } from 'sonner';
 import { CommandPalette } from './components/CommandPalette';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { PasscodeLock } from './components/PasscodeLock';
 import { QuickAddModal, type QuickAddKind } from './components/QuickAddModal';
 import { getThemeTokens, ThemeContext } from './components/ThemeContext';
 import { DashboardSkeleton } from './components/ui/Skeleton';
@@ -125,8 +123,6 @@ interface AppDataState {
   changeLogs: ChangeLog[];
 }
 
-const UNLOCK_STORAGE_KEY = 'btw.unlocked.hash';
-
 export function App() {
   const [dark, setDark] = useState(true);
   const [route, setRoute] = useState<NavRoute>(() => loadSavedRoute());
@@ -135,7 +131,6 @@ export function App() {
   const [quickAdd, setQuickAdd] = useState<QuickAddKind>(null);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [unlocked, setUnlocked] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
   const addMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -248,15 +243,6 @@ export function App() {
         studioDb.listChangeLogs(200),
       ]);
 
-      if (
-        settings.passcodeHash &&
-        typeof sessionStorage !== 'undefined' &&
-        sessionStorage.getItem(UNLOCK_STORAGE_KEY) === settings.passcodeHash
-      ) {
-        setUnlocked(true);
-        setSplashDone(true);
-      }
-
       setData({
         loading: false,
         error: null,
@@ -351,14 +337,19 @@ export function App() {
   const currentSection = useMemo(() => getSection(route.section), [route.section]);
   const activeDraft = activeDbName() !== MAIN_DB ? listDrafts().find((d) => d.id === activeDbName()) : null;
 
-  const lockNow = useCallback(() => {
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.removeItem(UNLOCK_STORAGE_KEY);
+  useEffect(() => {
+    if (splashDone) return;
+    const timer = window.setTimeout(() => setSplashDone(true), 1200);
+    function skipSplash() {
+      window.clearTimeout(timer);
+      setSplashDone(true);
     }
-    setSplashDone(true);
-    setUnlocked(false);
-    notify.info('Studio locked');
-  }, []);
+    window.addEventListener('keydown', skipSplash, { once: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', skipSplash);
+    };
+  }, [splashDone]);
 
   const toaster = (
     <Toaster
@@ -377,47 +368,40 @@ export function App() {
     />
   );
 
-  if (data.loading) {
+  if (data.loading || !splashDone) {
     return (
       <ThemeContext.Provider value={tokens}>
         {toaster}
-        <div className="min-h-screen bg-black text-zinc-100 flex flex-col items-center justify-center p-6">
-          <div className="flex flex-col items-center text-center space-y-4">
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Skip intro splash screen"
+          onClick={() => setSplashDone(true)}
+          onKeyDown={() => setSplashDone(true)}
+          className="min-h-screen bg-black text-zinc-100 flex flex-col items-center justify-center p-6 cursor-pointer select-none animate-fade-in"
+        >
+          <div className="flex flex-col items-center text-center space-y-5 max-w-lg animate-modal-in">
             <img
               src="./splash-black-tigers.png"
               alt={`${DEFAULT_STUDIO_NAME} (${STUDIO_TAMIL_NAME})`}
-              className="w-[72vw] max-w-sm max-h-[46vh] object-contain"
+              className="w-[78vw] max-w-md max-h-[52vh] object-contain mx-auto"
             />
-            <div className="space-y-1">
-              <p className="text-lg font-semibold tracking-[0.16em] uppercase text-zinc-100">
+            <div className="space-y-1.5">
+              <h1 className="text-xl sm:text-2xl font-semibold tracking-[0.18em] uppercase text-zinc-100">
                 {DEFAULT_STUDIO_NAME}
+              </h1>
+              <p className="text-sm sm:text-base font-medium text-zinc-400 tracking-wide">
+                {STUDIO_TAMIL_NAME}
               </p>
-              <p className="text-sm text-zinc-400">{STUDIO_TAMIL_NAME}</p>
             </div>
+            <div className="w-44 h-1 rounded-full bg-zinc-900 overflow-hidden border border-zinc-800">
+              <div className="h-full w-full bg-zinc-200 animate-pulse" />
+            </div>
+            <p className="text-[11px] uppercase tracking-widest text-zinc-600">
+              Loading studio portal · Click anywhere to continue
+            </p>
           </div>
         </div>
-      </ThemeContext.Provider>
-    );
-  }
-
-  if (data.settings?.passcodeHash && !unlocked) {
-    return (
-      <ThemeContext.Provider value={tokens}>
-        {toaster}
-        <PasscodeLock
-          studioName={data.settings.studioName}
-          tamilName={STUDIO_TAMIL_NAME}
-          passcodeHash={data.settings.passcodeHash}
-          showSplash={!splashDone}
-          onSplashComplete={() => setSplashDone(true)}
-          onUnlock={() => {
-            if (typeof sessionStorage !== 'undefined' && data.settings?.passcodeHash) {
-              sessionStorage.setItem(UNLOCK_STORAGE_KEY, data.settings.passcodeHash);
-            }
-            setSplashDone(true);
-            setUnlocked(true);
-          }}
-        />
       </ThemeContext.Provider>
     );
   }
@@ -640,17 +624,6 @@ export function App() {
                 )}
                 <span>{backupState.text}</span>
               </button>
-
-              {data.settings?.passcodeHash && (
-                <button
-                  type="button"
-                  onClick={lockNow}
-                  className={`px-2.5 py-1.5 text-xs ${tokens.btnSecondary} cursor-pointer`}
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Lock</span>
-                </button>
-              )}
 
               <button
                 type="button"
@@ -891,7 +864,7 @@ export function App() {
                     settings={data.settings}
                     changeLogs={data.changeLogs}
                     onRefresh={refresh}
-                    onLockNow={lockNow}
+                    onLockNow={() => {}}
                   />
                 )}
               </ErrorBoundary>

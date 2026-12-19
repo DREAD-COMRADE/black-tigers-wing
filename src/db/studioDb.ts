@@ -68,7 +68,7 @@ import {
 } from '../utils/employeeId';
 import { DEFAULT_PERFORMANCE_TIERS, createDefaultPlanExtras } from '../utils/studioPlan';
 
-const CURRENT_SPEC_VERSION = '2026-12-18-black-tigers-wing';
+const CURRENT_SPEC_VERSION = '2026-12-19-no-passcode';
 
 const REBALANCED_GROSS_UPGRADE_INR: Record<
   string,
@@ -473,8 +473,10 @@ export class StudioDatabase {
     const migratedStudioName =
       s.studioName === 'Dread Comrade Studios' ? DEFAULT_STUDIO_NAME : s.studioName;
     const migratedPasscodeHash =
-      s.passcodeHash === null && s.planExtras?.specVersion !== CURRENT_SPEC_VERSION
-        ? DEFAULT_STUDIO_PASSCODE_HASH
+      s.passcodeHash !== null &&
+      (s.passcodeHash === DEFAULT_STUDIO_PASSCODE_HASH ||
+        s.planExtras?.specVersion !== CURRENT_SPEC_VERSION)
+        ? null
         : s.passcodeHash;
 
     const normalized = studioSettingsSchema.parse({

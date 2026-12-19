@@ -54,7 +54,7 @@ export function createDefaultSettings(): StudioSettings {
     id: 'default',
     studioName: DEFAULT_STUDIO_NAME,
     payDay: 0, // 0 = last working day of month
-    passcodeHash: DEFAULT_STUDIO_PASSCODE_HASH,
+    passcodeHash: null,
     lastBackupAt: null,
     rates: DEFAULT_TAX_RATES,
     rateHistory: [DEFAULT_TAX_RATES],

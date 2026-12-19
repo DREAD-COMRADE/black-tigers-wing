@@ -1,6 +1,6 @@
 # Black Tigers Wing (கரும்புலிகள் பிரிவு) — Studio Control Portal
 
-Password-protected studio operations, finance, payroll, hardware cart, retention, and 5-year budget control portal.
+Studio operations, finance, payroll, hardware cart, retention, and 5-year budget control portal.
 
 - **Website (Click to Launch):** https://dread-comrade.github.io/black-tigers-wing/
 - **Android App (Direct APK Download):** https://github.com/DREAD-COMRADE/black-tigers-wing/releases/download/android-latest/black-tigers-wing.apk

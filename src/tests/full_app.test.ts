@@ -192,7 +192,7 @@ describe('Phases 2–6 — Full Application Workflows', () => {
   it('exports and restores full backup with confirmation, hashes passcodes, and escapes CSV safely', async () => {
     const initialSettings = await db.getSettings();
     expect(initialSettings.studioName).toBe(DEFAULT_STUDIO_NAME);
-    expect(initialSettings.passcodeHash).toBe(DEFAULT_STUDIO_PASSCODE_HASH);
+    expect(initialSettings.passcodeHash).toBeNull();
     expect(await hashPasscode('karum puli wing@1')).toBe(DEFAULT_STUDIO_PASSCODE_HASH);
 
     const pinHash = await hashPasscode('2468');
