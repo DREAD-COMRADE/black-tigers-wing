@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useTheme } from '../components/ThemeContext';
+import { studioDb } from '../db/studioDb';
 import type { Expense, Income, Payslip, Person, Stage } from '../types/models';
 import { buildMoneyLedger, type LedgerEntry } from '../utils/analytics';
 import { exportCsvFile } from '../utils/csv';
+import { notify } from '../utils/feedback';
 import { formatDateDDMMMYYYY, formatINR, paiseToInr } from '../utils/format';
 
 interface MoneyScreenProps {
@@ -12,6 +15,7 @@ interface MoneyScreenProps {
   people: Person[];
   stages: Stage[];
   onQuickAdd: (kind: 'income' | 'expense') => void;
+  onRefresh: () => void;
 }
 
 export function MoneyScreen({
@@ -21,6 +25,7 @@ export function MoneyScreen({
   people,
   stages,
   onQuickAdd,
+  onRefresh,
 }: MoneyScreenProps) {
   const t = useTheme();
   const [fromDate, setFromDate] = useState('');
@@ -29,6 +34,14 @@ export function MoneyScreen({
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [stageFilter, setStageFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+
+  async function handleConfirmResetLedger() {
+    await studioDb.clearLedger(true);
+    setShowResetConfirm(false);
+    notify.success('Ledger reset to ₹0', 'All transactions cleared');
+    onRefresh();
+  }
 
   const stageById = useMemo(() => new Map(stages.map((s) => [s.id, s.name])), [stages]);
 
@@ -167,7 +180,16 @@ export function MoneyScreen({
               ))}
             </select>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {ledger.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowResetConfirm(true)}
+                className={`px-2.5 py-1.5 text-xs rounded ${t.btnDanger} cursor-pointer`}
+              >
+                Reset Ledger
+              </button>
+            )}
             <button
               type="button"
               onClick={handleExportCsv}
@@ -249,6 +271,16 @@ export function MoneyScreen({
           </table>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={showResetConfirm}
+        title="Reset Ledger to ₹0?"
+        message="This clears all recorded income, expenses, payroll runs, payslips, and advances so the ledger starts fresh at ₹0. Your team, salaries, hardware cart links, running costs, and funding plan are kept intact."
+        confirmLabel="Reset Ledger"
+        cancelLabel="Cancel"
+        onCancel={() => setShowResetConfirm(false)}
+        onConfirm={() => void handleConfirmResetLedger()}
+      />
     </div>
   );
 }

@@ -305,6 +305,40 @@ export class StudioDatabase {
     this.initialized = true;
   }
 
+  async clearLedger(confirmClear: boolean): Promise<void> {
+    if (!confirmClear) {
+      throw new Error('Reset cancelled: confirmation is required before clearing ledger entries.');
+    }
+    await this.db.transaction(
+      'rw',
+      [
+        this.db.incomes,
+        this.db.expenses,
+        this.db.payrollRuns,
+        this.db.payslips,
+        this.db.advances,
+        this.db.hardwareCartItems,
+      ],
+      async () => {
+        await Promise.all([
+          this.db.incomes.clear(),
+          this.db.expenses.clear(),
+          this.db.payrollRuns.clear(),
+          this.db.payslips.clear(),
+          this.db.advances.clear(),
+        ]);
+        const cartItems = await this.db.hardwareCartItems.toArray();
+        const linked = cartItems.filter((item) => item.linkedExpenseId !== null);
+        if (linked.length > 0) {
+          await this.db.hardwareCartItems.bulkPut(
+            linked.map((item) => ({ ...item, linkedExpenseId: null })),
+          );
+        }
+      },
+    );
+    await this.logChange('money:ledger', 'reset', 'cleared', '0');
+  }
+
   private async seedBaseline(preservedSequence = 0): Promise<void> {
     const seed = createSeedData();
     seed.settings.lastEmployeeSequence = Math.max(

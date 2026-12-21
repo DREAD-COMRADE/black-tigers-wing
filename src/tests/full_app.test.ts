@@ -232,4 +232,57 @@ describe('Phases 2–6 — Full Application Workflows', () => {
     const csv = buildCsv(['Name', 'Notes'], [['Studio, "A"', 'Line 1']]);
     expect(csv).toBe('Name,Notes\r\n"Studio, ""A""",Line 1');
   });
+
+  it('clears ledger transactions back to ₹0 without wiping people, stages, or hardware cart', async () => {
+    const stages = await db.listStages();
+    const peopleCount = (await db.listPeople()).length;
+    const cartCount = (await db.listHardwareCartItems()).length;
+
+    await db.createIncome({
+      date: '2026-12-01',
+      amount: inrToPaise(100000),
+      source: 'Test Seed',
+      type: 'investment',
+      stage: stages[0]!.id,
+    });
+    await db.createExpense({
+      date: '2026-12-05',
+      amount: inrToPaise(25000),
+      GST: 0,
+      category: 'Other',
+      vendor: 'PLACEHOLDER',
+      paymentMethod: 'Bank Transfer',
+      invoiceNo: 'RC-2026-12-5',
+      paidDate: '2026-12-05',
+    });
+    const { run } = await db.generatePayrollDraft('2026-12');
+    await db.approvePayrollRun(run.id, '2026-12-28');
+
+    const firstCart = (await db.listHardwareCartItems())[0]!;
+    await db.transitionHardwareCartStatus(firstCart.id, 'received', '2026-12-10');
+
+    await expect(db.clearLedger(false)).rejects.toThrow(/confirmation/i);
+
+    await db.clearLedger(true);
+
+    const incomes = await db.listIncomes(true);
+    const expenses = await db.listExpenses(true);
+    const payslips = await db.listPayslips();
+    const runs = await db.listPayrollRuns();
+    const advances = await db.listAdvances();
+
+    expect(incomes).toHaveLength(0);
+    expect(expenses).toHaveLength(0);
+    expect(payslips).toHaveLength(0);
+    expect(runs).toHaveLength(0);
+    expect(advances).toHaveLength(0);
+    expect(calculateCashInHand({ incomes, expenses, payslips })).toBe(0);
+
+    // Non-ledger studio records stay untouched, and linkedExpenseId is cleared
+    expect(await db.listPeople()).toHaveLength(peopleCount);
+    expect(await db.listStages()).toHaveLength(stages.length);
+    const cartAfter = await db.listHardwareCartItems();
+    expect(cartAfter).toHaveLength(cartCount);
+    expect(cartAfter.every((i) => i.linkedExpenseId === null)).toBe(true);
+  });
 });

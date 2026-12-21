@@ -909,6 +909,7 @@ export function App() {
                     people={data.people}
                     stages={data.stages}
                     onQuickAdd={(k) => setQuickAdd(k)}
+                    onRefresh={refresh}
                   />
                 )}
 
