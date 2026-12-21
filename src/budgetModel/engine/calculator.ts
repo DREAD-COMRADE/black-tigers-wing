@@ -212,6 +212,9 @@ function getYearIncrementMultiplier(
   year: number,
   scenario: BudgetAssumptions['incrementScenario'],
 ): number {
+  if (scenario === 'flat_0') {
+    return 1;
+  }
   if (scenario === 'flat_15') {
     return Math.pow(1.15, year - 1);
   }
@@ -763,10 +766,17 @@ export function runBudgetModel(assumptions: BudgetAssumptions): BudgetModelResul
     },
     {
       id: 11,
-      label: 'Retention & milestone bonus pools are balanced',
-      expected: y1RetentionBonus.toLocaleString('en-IN'),
-      actual: y1MilestoneBonus.toLocaleString('en-IN'),
-      passed: y1RetentionBonus === y1MilestoneBonus,
+      label: 'Retention & milestone bonus pools match policy %',
+      expected: `${assumptions.retentionBonusPctOfStaffGross}% / ${assumptions.milestoneBonusPoolPctOfStaffGross}%`,
+      actual: `${y1RetentionBonus.toLocaleString('en-IN')} / ${y1MilestoneBonus.toLocaleString('en-IN')}`,
+      passed:
+        y1RetentionBonus >= 0 &&
+        y1MilestoneBonus >= 0 &&
+        (assumptions.milestoneBonusPoolPctOfStaffGross === 0
+          ? y1MilestoneBonus === 0
+          : assumptions.retentionBonusPctOfStaffGross === assumptions.milestoneBonusPoolPctOfStaffGross
+            ? y1RetentionBonus === y1MilestoneBonus
+            : true),
     },
     {
       id: 12,

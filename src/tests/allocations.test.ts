@@ -1,7 +1,10 @@
 import 'fake-indexeddb/auto';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { createDefaultBudgetAssumptions } from '../budgetModel/data/assumptions';
+import { runBudgetModel } from '../budgetModel/engine/calculator';
 import { createSeedData } from '../db/seedData';
 import { buildStudioAllocationsSummary, pct } from '../utils/allocations';
+import { reconcileFiveYearModelWithStages } from '../utils/stageReconciliation';
 import { hydrateRuntimeVault } from '../vault/runtimeVault';
 import { createSyntheticFixtureVault } from './fixtureVault';
 
@@ -76,5 +79,27 @@ describe('Studio Capital Allocations (%)', () => {
     expect(emptySummary.runningCostSplit).toEqual([]);
     expect(emptySummary.allowanceSplit).toEqual([]);
     expect(Number.isNaN(emptySummary.masterSplit[0]?.pctOfTotalFunding)).toBe(false);
+  });
+
+  it('reconciles 5-year model + Section 5 allowances with stage targets and supports flat_0 raises', () => {
+    const seed = createSeedData();
+    const base = createDefaultBudgetAssumptions();
+    const model = runBudgetModel(base);
+    const rec = reconcileFiveYearModelWithStages({
+      model,
+      stages: seed.stages,
+      section5Allowances: seed.settings.planExtras.section5Allowances,
+    });
+
+    expect(rec.rows).toHaveLength(3);
+    expect(rec.totalModelPlusAllowancesInr).toBe(
+      rec.totalModelBurnInr + rec.totalAllowancesInr,
+    );
+    expect(rec.totalVarianceInr).toBe(
+      rec.totalModelPlusAllowancesInr - rec.totalStageTargetInr,
+    );
+
+    const flat0 = runBudgetModel({ ...base, incrementScenario: 'flat_0' });
+    expect(flat0.annuals[0]!.grossPayroll).toBe(flat0.annuals[4]!.grossPayroll);
   });
 });

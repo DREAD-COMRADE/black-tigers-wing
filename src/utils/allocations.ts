@@ -1,4 +1,6 @@
+import { createDefaultBudgetAssumptions } from '../budgetModel/data/assumptions';
 import { CATEGORY_LOCKED_TOTALS } from '../budgetModel/data/manifest';
+import { runBudgetModel } from '../budgetModel/engine/calculator';
 import {
   calculateBudgetBucketsSummary,
   calculateMonthlyRunningCostTotal,
@@ -128,13 +130,25 @@ export function buildStudioAllocationsSummary(params: {
   const y1PayrollMonthlyTotal = compPlan.years[0]?.totalCtcMonthlyAvg ?? 0;
   const y1MonthlyBurnTotal = y1PayrollMonthlyTotal + y1RunningMonthlyTotal;
 
-  const fiveYearPeopleCtc = compPlan.totals.totalCtcAnnual;
-  const fiveYearRunningCosts = y1RunningMonthlyTotal * 60;
+  const modelAssumptions = createDefaultBudgetAssumptions();
+  const fiveYearModel = runBudgetModel(modelAssumptions);
+
+  const fiveYearPeopleCtc = inrToPaise(
+    fiveYearModel.annuals.reduce((s, a) => s + a.totalPeopleCost, 0),
+  );
+  const fiveYearRunningCosts = inrToPaise(
+    fiveYearModel.annuals.reduce((s, a) => s + a.runningCostsAndContingency, 0),
+  );
   const day1HardwareIncGst = inrToPaise(
     CATEGORY_LOCKED_TOTALS.reduce((s, c) => s + c.incGst, 0),
   );
   const year4HardwareRefresh = params.settings.planExtras.year4HardwareRefresh;
-  const hardwareTotal = day1HardwareIncGst + year4HardwareRefresh;
+  const hardwareTotal = inrToPaise(
+    fiveYearModel.annuals.reduce((s, a) => s + a.hardwareCapexAndReserve, 0),
+  );
+  const oneTimeAndDeposit = inrToPaise(
+    fiveYearModel.annuals.reduce((s, a) => s + a.oneTimeNonCapexCosts, 0),
+  );
   const section5Total = params.settings.planExtras.section5Allowances.reduce(
     (s, a) => s + a.amount,
     0,
@@ -147,26 +161,26 @@ export function buildStudioAllocationsSummary(params: {
     fiveYearPeopleCtc +
     fiveYearRunningCosts +
     hardwareTotal +
-    section5Total +
-    recoverableTotal;
+    oneTimeAndDeposit +
+    section5Total;
 
   const masterRaw = [
     {
       id: 'people_5y',
-      label: 'People & Payroll CTC (5 Years)',
-      sublabel: 'Gross pay + employer PF + gratuity + health insurance',
+      label: 'People & Payroll (5 Years)',
+      sublabel: 'Gross + PF + gratuity + insurance + retention/milestone/statutory bonuses',
       amount: fiveYearPeopleCtc,
     },
     {
       id: 'running_5y',
       label: 'Studio Running Overhead (5 Years)',
-      sublabel: 'Rent, utilities, software, ops & contingency (60 mo)',
+      sublabel: 'Rent, utilities, software, ops, GST & 10% contingency (60 mo)',
       amount: fiveYearRunningCosts,
     },
     {
       id: 'hardware_capex',
       label: 'Hardware & Setup Capex',
-      sublabel: 'Day-1 manifest (inc-GST) + Year 4 hardware refresh',
+      sublabel: 'Day-1 manifest (inc-GST) + Y2–Y5 reserve if enabled',
       amount: hardwareTotal,
     },
     {
@@ -176,10 +190,10 @@ export function buildStudioAllocationsSummary(params: {
       amount: section5Total,
     },
     {
-      id: 'recoverable',
-      label: 'Recoverable Capital',
-      sublabel: 'Refundable rent deposit + recoverable GST input credit',
-      amount: recoverableTotal,
+      id: 'onetime_deposit',
+      label: 'One-Time Setup, Recruitment & Deposit',
+      sublabel: 'Rent deposit, legal setup & Y1–Y5 recruitment',
+      amount: oneTimeAndDeposit,
     },
   ];
 

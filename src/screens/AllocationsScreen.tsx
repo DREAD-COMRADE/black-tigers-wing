@@ -197,13 +197,19 @@ export function AllocationsScreen({
       {/* Master 5-Year Capital Split */}
       <section className={`${t.card} space-y-4`}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-semibold">Master 5-Year Capital Split</h3>
-            <p className={`text-xs ${t.muted}`}>
-              Share of the live 5-year model total ({formatINRCompact(summary.fiveYearModelTotal)}) vs. planned funding pool ({formatINRCompact(summary.totalPlannedFunding)}).
-            </p>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold">Master 5-Year Capital Split</h3>
+              <p className={`text-xs ${t.muted}`}>
+                Matches the 5-Year Model + Section 5 Allowances ({formatINRCompact(summary.fiveYearModelTotal)}) vs. planned funding pool ({formatINRCompact(summary.totalPlannedFunding)}).
+              </p>
+            </div>
+            <span className={`px-2 py-0.5 text-[10px] ${summary.fiveYearModelTotal <= summary.totalPlannedFunding ? t.badgeSuccess : t.badgeStrong}`}>
+              {summary.fiveYearModelTotal <= summary.totalPlannedFunding
+                ? 'Fits Target'
+                : 'Over Target'}
+            </span>
           </div>
-          <span className={`px-2 py-0.5 text-[10px] ${t.badgeSuccess}`}>100% Reconciled</span>
         </div>
 
         {/* Full-width stacked horizontal percentage bar */}

@@ -98,8 +98,10 @@ const ROLE_DEPT_MAP: Record<string, string> = {
   'Lead Gameplay Programmer': 'Programming',
   'Senior 3D Generalist': 'Art',
   '3D Generalist': 'Art',
+  'Animator': 'Art',
   'Mid Gameplay Programmer': 'Programming',
   'Junior Gameplay Programmer': 'Programming',
+  'Gameplay Programmer': 'Programming',
   'Game Designer': 'Design',
   'Level Designer': 'Design',
   'UI/UX Designer': 'Design',
@@ -111,8 +113,10 @@ const ROLE_CLEAN_NAME_MAP: Record<string, { role: string; name: string }> = {
   'Lead Gameplay Programmer': { role: 'Lead Gameplay Programmer', name: 'Lead Gameplay Programmer' },
   'Senior 3D Generalist': { role: 'Senior 3D Generalist', name: 'Senior 3D Generalist' },
   '3D Generalist': { role: '3D Generalist', name: '3D Generalist' },
+  'Animator': { role: 'Animator', name: 'Animator' },
   'Mid Gameplay Programmer': { role: 'Gameplay Programmer', name: 'Mid Gameplay Programmer' },
   'Junior Gameplay Programmer': { role: 'Gameplay Programmer', name: 'Junior Gameplay Programmer' },
+  'Gameplay Programmer': { role: 'Gameplay Programmer', name: 'Gameplay Programmer' },
   'Game Designer': { role: 'Game Designer', name: 'Game Designer' },
   'Level Designer': { role: 'Level Designer', name: 'Level Designer' },
   'UI/UX Designer': { role: 'UI/UX Designer', name: 'UI/UX Designer' },
@@ -198,7 +202,7 @@ function mapManifestCategoryToCart(lineNo: number, categoryNo: number): Hardware
 }
 
 export function createBaselineHardwareCartItems(): HardwareCartItem[] {
-  return HARDWARE_MANIFEST_LOCKED.map((line) => {
+  return HARDWARE_MANIFEST_LOCKED.filter((line) => line.qty > 0).map((line) => {
     const sourced = SOURCED_HARDWARE_LINKS[line.lineNo];
     const baseNote = `[LOCKED Cat ${line.categoryNo}: ${line.categoryName}] Inc-GST ₹${line.incGstTotalLockedInr.toLocaleString('en-IN')}${line.issueFlag ? ` · ${line.issueFlag}` : ''}`;
     return {
@@ -399,7 +403,9 @@ export function createSeedData(): {
     });
   }
 
-  const priceQuotes: PriceQuote[] = HARDWARE_MANIFEST_LOCKED.slice(0, 15).map((line) => {
+  const priceQuotes: PriceQuote[] = HARDWARE_MANIFEST_LOCKED.filter((l) => l.qty > 0)
+    .slice(0, 15)
+    .map((line) => {
     const sourced = SOURCED_HARDWARE_LINKS[line.lineNo];
     return {
       id: `q_${String(line.lineNo).padStart(2, '0')}`,
@@ -494,27 +500,30 @@ export function createSeedData(): {
   }));
 
   const incentives: Incentive[] = [];
-  for (const person of people) {
-    const annualGross = person.monthlyGross * 12;
-    MILESTONE_DEFINITIONS.forEach((m, idx) => {
-      const targetAmount = Math.round((annualGross * m.defaultPercentAnnualGross) / 100);
-      incentives.push({
-        id: `inc_${person.id}_${idx + 1}`,
-        created: SEED_TIMESTAMP,
-        updated: SEED_TIMESTAMP,
-        notes: `${m.defaultPercentAnnualGross}% of Year 1 annual gross target on gate sign-off`,
-        attachments: [],
-        person: person.id,
-        milestoneKey: m.key,
-        milestoneLabel: m.label,
-        stageId: m.stageId,
-        targetAmount,
-        percentOfAnnualGross: m.defaultPercentAnnualGross,
-        trigger: m.trigger,
-        payMonth: m.defaultPayMonth,
-        status: 'planned',
+  const milestonePct = vault?.modelDefaults?.milestoneBonusPoolPctOfStaffGross;
+  if (milestonePct !== 0) {
+    for (const person of people) {
+      const annualGross = person.monthlyGross * 12;
+      MILESTONE_DEFINITIONS.forEach((m, idx) => {
+        const targetAmount = Math.round((annualGross * m.defaultPercentAnnualGross) / 100);
+        incentives.push({
+          id: `inc_${person.id}_${idx + 1}`,
+          created: SEED_TIMESTAMP,
+          updated: SEED_TIMESTAMP,
+          notes: `${m.defaultPercentAnnualGross}% of Year 1 annual gross target on gate sign-off`,
+          attachments: [],
+          person: person.id,
+          milestoneKey: m.key,
+          milestoneLabel: m.label,
+          stageId: m.stageId,
+          targetAmount,
+          percentOfAnnualGross: m.defaultPercentAnnualGross,
+          trigger: m.trigger,
+          payMonth: m.defaultPayMonth,
+          status: 'planned',
+        });
       });
-    });
+    }
   }
 
   return {

@@ -92,7 +92,7 @@ export interface BudgetAssumptions {
   prudentUpsBatteryY4Inr: number; // default 0 (optional input in Y4)
 
   // Increment Scenario & Director Step-Up (Section 5)
-  incrementScenario: 'baseline_9_8_7_7' | 'flat_15';
+  incrementScenario: 'baseline_9_8_7_7' | 'flat_15' | 'flat_0';
   anniversaryBasedIncrements: boolean; // default false (Months 13, 25, 37, 49)
   directorStepUpEnabled: boolean;
   directorStepUpFromMonth: number; // e.g. 13

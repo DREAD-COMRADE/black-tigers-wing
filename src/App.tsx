@@ -32,7 +32,16 @@ import {
   STUDIO_TAMIL_NAME,
 } from './db/seedData';
 import { studioDb } from './db/studioDb';
-import { MAIN_DB, activeDbName, listDrafts, switchTo } from './db/workspaces';
+import {
+  LEAN_DB,
+  MAIN_DB,
+  activeDbName,
+  getWorkspaceProfileKey,
+  isLeanWorkspace,
+  listDrafts,
+  registerWorkspaceSwitcher,
+  switchTo,
+} from './db/workspaces';
 import {
   clearRuntimeVault,
   isVaultUnlocked,
@@ -178,6 +187,7 @@ export function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
   const [isAdmin, setIsAdmin] = useState(() => isVaultUnlocked());
+  const [activeWorkspace, setActiveWorkspace] = useState(() => activeDbName());
   const [showAdminLogin, setShowAdminLogin] = useState(false);
   const addMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -320,9 +330,33 @@ export function App() {
     }
   }, [dark]);
 
-  const handleAdminVerify = useCallback(async (password: string) => {
-    await unlockStudioVaultFromUrl(password);
-  }, []);
+  useEffect(() => {
+    registerWorkspaceSwitcher(async (nextDb: string) => {
+      studioDb.switchDatabase(nextDb);
+      setActiveWorkspace(nextDb);
+      setCommandOpen(false);
+      setQuickAdd(null);
+      setShowAddMenu(false);
+      setData((prev) => ({ ...prev, loading: true, error: null }));
+      await refresh();
+      notify.info(
+        isLeanWorkspace(nextDb) ? 'Switched to Lean Plan' : nextDb === MAIN_DB ? 'Switched to Main Plan' : 'Switched workspace',
+        isLeanWorkspace(nextDb) ? 'Isolated 2nd workspace · Main is untouched' : undefined,
+      );
+    });
+    return () => registerWorkspaceSwitcher(null);
+  }, [refresh]);
+
+  const handleAdminVerify = useCallback(
+    async (password: string) => {
+      await unlockStudioVaultFromUrl(
+        password,
+        './studio-vault.enc.json',
+        getWorkspaceProfileKey(activeWorkspace),
+      );
+    },
+    [activeWorkspace],
+  );
 
   const unlockAdmin = useCallback(() => {
     setData((prev) => ({ ...prev, loading: true, error: null }));
@@ -392,7 +426,11 @@ export function App() {
   }, [data.settings?.lastBackupAt]);
 
   const currentSection = useMemo(() => getSection(route.section), [route.section]);
-  const activeDraft = activeDbName() !== MAIN_DB ? listDrafts().find((d) => d.id === activeDbName()) : null;
+  const isLeanActive = isLeanWorkspace(activeWorkspace);
+  const activeDraft =
+    activeWorkspace !== MAIN_DB && !isLeanActive
+      ? listDrafts().find((d) => d.id === activeWorkspace)
+      : null;
 
   useEffect(() => {
     if (splashDone) return;
@@ -504,6 +542,42 @@ export function App() {
               <X className="w-4 h-4" />
             </button>
           </div>
+
+          {isAdmin && (
+            <div className={`px-3 py-2.5 border-b ${tokens.border} space-y-1.5`}>
+              <p className={`text-[10px] uppercase tracking-wider font-medium ${tokens.muted}`}>
+                Workspace
+              </p>
+              <div className={`grid grid-cols-2 gap-1 p-0.5 rounded-lg border ${tokens.border}`}>
+                <button
+                  type="button"
+                  onClick={() => switchTo(MAIN_DB)}
+                  className={`px-2 py-1.5 text-[11px] rounded-md cursor-pointer transition-colors ${
+                    activeWorkspace === MAIN_DB
+                      ? dark
+                        ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                        : 'bg-zinc-950 text-white font-semibold'
+                      : `${tokens.muted} hover:opacity-85`
+                  }`}
+                >
+                  Main
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchTo(LEAN_DB)}
+                  className={`px-2 py-1.5 text-[11px] rounded-md cursor-pointer transition-colors ${
+                    isLeanActive
+                      ? dark
+                        ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                        : 'bg-zinc-950 text-white font-semibold'
+                      : `${tokens.muted} hover:opacity-85`
+                  }`}
+                >
+                  Lean Plan
+                </button>
+              </div>
+            </div>
+          )}
 
           <nav className="flex-1 p-2.5 space-y-1 overflow-y-auto" aria-label="Primary sections">
             {isAdmin ? (
@@ -774,6 +848,23 @@ export function App() {
             </div>
           </header>
 
+          {isLeanActive && (
+            <div
+              className={`px-4 py-2 text-xs font-semibold no-print border-b ${tokens.border} ${
+                dark ? 'bg-zinc-200 text-zinc-950' : 'bg-zinc-900 text-zinc-100'
+              }`}
+            >
+              LEAN PLAN (2nd Workspace · {data.people.length} seats) · Isolated DB · Main is untouched · Cannot push to Main ·{' '}
+              <button
+                type="button"
+                className="underline cursor-pointer"
+                onClick={() => switchTo(MAIN_DB)}
+              >
+                Back to Main
+              </button>
+            </div>
+          )}
+
           {activeDraft && (
             <div
               className={`px-4 py-2 text-xs font-semibold no-print border-b ${tokens.border} ${
@@ -1043,7 +1134,12 @@ export function App() {
                 )}
 
                 {route.tab === 'simulator' && (
-                  <SimulatorScreen selectedMonth={selectedMonth} />
+                  <SimulatorScreen
+                    key={activeWorkspace}
+                    selectedMonth={selectedMonth}
+                    stages={data.stages}
+                    section5Allowances={data.settings.planExtras.section5Allowances}
+                  />
                 )}
 
                 {route.tab === 'workspaces' && <WorkspacesScreen onRefresh={refresh} />}

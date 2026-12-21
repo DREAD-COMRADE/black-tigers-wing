@@ -23,16 +23,23 @@ import {
 import type { BudgetAssumptions } from '../budgetModel/data/types';
 import { runBudgetModel } from '../budgetModel/engine/calculator';
 import { downloadBudgetWorkbookXlsx } from '../budgetModel/export/xlsxExport';
+import { activeDbName, isLeanWorkspace } from '../db/workspaces';
+import type { Section5Allowance, Stage } from '../types/models';
 import { formatINRCompact, inrToPaise } from '../utils/format';
+import { reconcileFiveYearModelWithStages } from '../utils/stageReconciliation';
+import { PDF_STAGE_ALLOCATIONS } from '../utils/studioPlan';
+import { getUnlockedVault } from '../vault/runtimeVault';
 
-const STORAGE_KEY = 'dcs.budgetModel.assumptions.v1';
+function getStorageKey(): string {
+  return `dcs.budgetModel.assumptions.v2:${activeDbName()}`;
+}
 
 const fmtRs = (val: number) => `₹${Math.round(val).toLocaleString('en-IN')}`;
 const fmtCompactRs = (val: number) => formatINRCompact(inrToPaise(val));
 
 function loadAssumptions(): BudgetAssumptions {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(getStorageKey());
     if (!raw) return createDefaultBudgetAssumptions();
     return { ...createDefaultBudgetAssumptions(), ...JSON.parse(raw) };
   } catch {
@@ -40,7 +47,15 @@ function loadAssumptions(): BudgetAssumptions {
   }
 }
 
-export function FiveYearBudgetModelScreen() {
+export interface FiveYearBudgetModelScreenProps {
+  stages?: Stage[];
+  section5Allowances?: Section5Allowance[];
+}
+
+export function FiveYearBudgetModelScreen({
+  stages = [],
+  section5Allowances,
+}: FiveYearBudgetModelScreenProps = {}) {
   const t = useTheme();
   const [assumptions, setAssumptions] = useState<BudgetAssumptions>(loadAssumptions);
   const [subTab, setSubTab] = useState<
@@ -60,7 +75,7 @@ export function FiveYearBudgetModelScreen() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(assumptions));
+      localStorage.setItem(getStorageKey(), JSON.stringify(assumptions));
     } catch {
       // ignore storage quota errors
     }
@@ -68,6 +83,32 @@ export function FiveYearBudgetModelScreen() {
 
   const model = useMemo(() => runBudgetModel(assumptions), [assumptions]);
   const failedChecksCount = model.checks.filter((c) => !c.passed).length;
+
+  const reconciliation = useMemo(() => {
+    const effectiveAllowances =
+      section5Allowances ?? getUnlockedVault()?.section5Allowances ?? [];
+    const effectiveStages: Stage[] =
+      stages.length > 0
+        ? stages
+        : PDF_STAGE_ALLOCATIONS.map((a) => ({
+            id: a.id,
+            created: '',
+            updated: '',
+            notes: a.notes,
+            attachments: [],
+            name: a.name,
+            amount: a.targetAmount,
+            startDate: null,
+            endDate: null,
+            gate: a.gate,
+            status: 'planned',
+          }));
+    return reconcileFiveYearModelWithStages({
+      model,
+      stages: effectiveStages,
+      section5Allowances: effectiveAllowances,
+    });
+  }, [model, stages, section5Allowances]);
 
   const cashChartData = useMemo(
     () =>
@@ -97,7 +138,7 @@ export function FiveYearBudgetModelScreen() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold">
-              5-Year Budget &amp; 60-Month Runway Engine (Chennai Studio — 13 Seats)
+              5-Year Budget &amp; 60-Month Runway Engine ({isLeanWorkspace() ? 'Lean Plan' : 'Main Plan'} — {model.y1Roles.length} Seats)
             </h3>
             <p className={`text-xs ${t.muted}`}>
               Sections 4–6 manifest &amp; payroll are {badgeLocked}; Section 7 assumptions are editable {badgeEstimate('PLACEHOLDER')}.
@@ -136,6 +177,7 @@ export function FiveYearBudgetModelScreen() {
               className={`w-full px-2.5 py-1.5 rounded ${t.input}`}
             >
               <option value="baseline_9_8_7_7">Baseline (+9% / +8% / +7% / +7%)</option>
+              <option value="flat_0">0% Fixed (No Auto Raises)</option>
               <option value="flat_15">Comparison (+15% / yr flat)</option>
             </select>
           </div>
@@ -299,6 +341,66 @@ export function FiveYearBudgetModelScreen() {
               <p className={`text-[11px] mt-0.5 ${t.muted}`}>
                 Flat 15% vs 9/8/7/7% ({fmtCompactRs(model.year5GrossGapFlat15MinusBaseline)} in Y5 alone)
               </p>
+            </div>
+          </div>
+
+          <div className={`border rounded p-4 ${t.surface} space-y-3`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-semibold">
+                  Stage Target Reconciliation (Model + Section 5 Allowances vs. Target)
+                </h4>
+                <p className={`text-xs ${t.muted}`}>
+                  Matches the Funding Plan screen directly so stage targets and 5-year model numbers always reconcile.
+                </p>
+              </div>
+              <span className={`px-2 py-0.5 text-[11px] font-mono ${reconciliation.fitsTarget ? t.badgeSuccess : t.badgeStrong}`}>
+                {reconciliation.fitsTarget
+                  ? 'Fits Stage Target'
+                  : `Over Target by ${fmtCompactRs(reconciliation.totalVarianceInr)}`}
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className={t.tableHeader}>
+                    <th className="py-2 px-2 text-left">Stage</th>
+                    <th className="py-2 px-2 text-right">5Y Model Outflow</th>
+                    <th className="py-2 px-2 text-right">Sec 5 Allowances</th>
+                    <th className="py-2 px-2 text-right">Combined Total</th>
+                    <th className="py-2 px-2 text-right">Stage Target</th>
+                    <th className="py-2 px-2 text-right">Variance</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reconciliation.rows.map((r) => (
+                    <tr key={r.stageId} className={`border-b ${t.border}`}>
+                      <td className="py-1.5 px-2 font-medium">
+                        {r.stageName} <span className={`font-normal ${t.muted}`}>({r.window})</span>
+                      </td>
+                      <td className="py-1.5 px-2 text-right font-mono">{fmtCompactRs(r.modelBurnInr)}</td>
+                      <td className="py-1.5 px-2 text-right font-mono">{fmtCompactRs(r.allowancesInr)}</td>
+                      <td className="py-1.5 px-2 text-right font-mono font-semibold">{fmtCompactRs(r.modelPlusAllowancesInr)}</td>
+                      <td className="py-1.5 px-2 text-right font-mono">{fmtCompactRs(r.stageTargetInr)}</td>
+                      <td className={`py-1.5 px-2 text-right font-mono font-semibold ${r.fitsTarget ? t.textSuccess : ''}`}>
+                        {r.varianceInr > 0 ? '+' : ''}
+                        {fmtCompactRs(r.varianceInr)}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className={`font-semibold border-t ${t.border}`}>
+                    <td className="py-2 px-2">Total</td>
+                    <td className="py-2 px-2 text-right font-mono">{fmtCompactRs(reconciliation.totalModelBurnInr)}</td>
+                    <td className="py-2 px-2 text-right font-mono">{fmtCompactRs(reconciliation.totalAllowancesInr)}</td>
+                    <td className="py-2 px-2 text-right font-mono">{fmtCompactRs(reconciliation.totalModelPlusAllowancesInr)}</td>
+                    <td className="py-2 px-2 text-right font-mono">{fmtCompactRs(reconciliation.totalStageTargetInr)}</td>
+                    <td className={`py-2 px-2 text-right font-mono ${reconciliation.fitsTarget ? t.textSuccess : ''}`}>
+                      {reconciliation.totalVarianceInr > 0 ? '+' : ''}
+                      {fmtCompactRs(reconciliation.totalVarianceInr)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
 

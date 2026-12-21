@@ -27,6 +27,7 @@ export const ROLE_CODES: Record<string, string> = {
   'Hard Surface Artist': 'HSA',
   'Rigging Artist': 'RGA',
   'Technical Artist': 'TEA',
+  'Animator': 'ANM',
   'UI/UX Designer': 'UXD',
   'Sound Designer': 'SND',
 };

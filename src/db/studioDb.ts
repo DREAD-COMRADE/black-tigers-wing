@@ -53,8 +53,22 @@ import {
   createBaselineHardwareCartItems,
   createSeedData,
 } from './seedData';
-import { getUnlockedVault, isVaultUnlocked } from '../vault/runtimeVault';
-import { MAIN_DB, PUSH_TABLES, activeDbName, listDrafts, saveDrafts, type Draft } from './workspaces';
+import {
+  getUnlockedVault,
+  isVaultUnlocked,
+  setActiveVaultProfile,
+} from '../vault/runtimeVault';
+import {
+  LEAN_DB,
+  MAIN_DB,
+  PUSH_TABLES,
+  activeDbName,
+  getWorkspaceProfileKey,
+  isLeanWorkspace,
+  listDrafts,
+  saveDrafts,
+  type Draft,
+} from './workspaces';
 import { REBALANCED_ART_BY_PERSON_ID } from '../utils/artSpecializations';
 import {
   DEPT_CODES,
@@ -150,6 +164,19 @@ export class StudioDatabase {
 
   constructor(dbName = 'DreadComradeStudioDB') {
     this.db = new StudioDexieDB(dbName);
+  }
+
+  switchDatabase(dbName: string): void {
+    this.db = new StudioDexieDB(dbName);
+    this.initialized = false;
+    setActiveVaultProfile(getWorkspaceProfileKey(dbName));
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('dcs.active', dbName);
+      } catch {
+        // ignore quota errors
+      }
+    }
   }
 
   async ensureSeeded(): Promise<void> {
@@ -277,14 +304,19 @@ export class StudioDatabase {
         await this.getSettings();
         didUpgradeSettings = true;
       }
-      if ((await this.db.incentives.count()) === 0 && didUpgradeSettings) {
+      if (
+        (await this.db.incentives.count()) === 0 &&
+        didUpgradeSettings &&
+        vault?.modelDefaults?.milestoneBonusPoolPctOfStaffGross !== 0
+      ) {
         const seed = createSeedData();
         if (seed.incentives.length > 0) {
           await this.db.incentives.bulkPut(seed.incentives);
         }
       }
       const existingCart = await this.db.hardwareCartItems.toArray();
-      if (existingCart.length < 52 || !isUpToDateSpec) {
+      const expectedCartCount = createBaselineHardwareCartItems().length;
+      if (existingCart.length < expectedCartCount || !isUpToDateSpec) {
         await this.syncBaselineHardwareCart(!isUpToDateSpec);
       }
     }
@@ -1782,6 +1814,9 @@ export async function createDraft(name: string): Promise<void> {
 }
 
 export async function diffDraft(draft: Draft): Promise<DraftChange[]> {
+  if (isLeanWorkspace(draft.id)) {
+    throw new Error('Lean Plan is an isolated scenario workspace and cannot push to Main.');
+  }
   const mine: any = await new StudioDatabase(draft.id).createReadOnlySnapshot();
   const main: any = await new StudioDatabase(MAIN_DB).createReadOnlySnapshot();
   const out: DraftChange[] = [];
@@ -1814,7 +1849,15 @@ export async function getLastPushBackup(): Promise<PushBackupRecord | null> {
 export async function pushDraft(
   changes: DraftChange[],
   draftName = 'Draft workspace',
+  draftId?: string,
 ): Promise<number> {
+  if (
+    (draftId && isLeanWorkspace(draftId)) ||
+    isLeanWorkspace(activeDbName()) ||
+    draftId === LEAN_DB
+  ) {
+    throw new Error('Lean Plan is an isolated scenario workspace and cannot push to Main.');
+  }
   const ok = changes.filter((c) => !c.blocked);
   if (ok.length === 0) return 0;
 

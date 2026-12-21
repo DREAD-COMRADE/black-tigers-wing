@@ -11,6 +11,15 @@ import type { Asset, Paise, Section5Allowance } from '../types/models';
 import type { RebalancedArtSeatTemplate } from '../utils/artSpecializations';
 import { decryptVaultPayload, type EncryptedVaultEnvelope } from '../utils/vaultCrypto';
 
+export type VaultProfileKey = 'main' | 'lean';
+
+export interface VaultModelDefaults {
+  artSeatCount: number;
+  milestoneBonusPoolPctOfStaffGross: number;
+  recruitmentPctY1: number;
+  retentionBonusPctOfStaffGross: number;
+}
+
 export interface PdfStageAllocation {
   id: string;
   name: string;
@@ -107,12 +116,37 @@ export interface StudioVaultData {
     hardwareCartAllocatedBudgetInr: number;
     hardwareSeatPlanBudgetInr: number;
   };
+  modelDefaults?: VaultModelDefaults;
+  leanPlan?: Omit<StudioVaultData, 'version' | 'leanPlan'>;
 }
 
-let activeVault: StudioVaultData | null = null;
+let rootVault: StudioVaultData | null = null;
+let activeProfileKey: VaultProfileKey = 'main';
 
 type HydrateListener = (data: StudioVaultData | null) => void;
 const listeners = new Set<HydrateListener>();
+
+function resolveEffectiveVault(
+  root: StudioVaultData | null,
+  profile: VaultProfileKey,
+): StudioVaultData | null {
+  if (!root) return null;
+  if (profile === 'lean' && root.leanPlan) {
+    return {
+      ...root,
+      ...root.leanPlan,
+      version: 1,
+      leanPlan: undefined,
+    };
+  }
+  return root;
+}
+
+function notifyListeners(effective: StudioVaultData | null): void {
+  for (const listener of listeners) {
+    listener(effective);
+  }
+}
 
 export function onVaultHydrate(listener: HydrateListener): () => void {
   listeners.add(listener);
@@ -120,30 +154,45 @@ export function onVaultHydrate(listener: HydrateListener): () => void {
 }
 
 export function isVaultUnlocked(): boolean {
-  return activeVault !== null;
+  return rootVault !== null;
+}
+
+export function getActiveVaultProfile(): VaultProfileKey {
+  return activeProfileKey;
+}
+
+export function getRootUnlockedVault(): StudioVaultData | null {
+  return rootVault;
 }
 
 export function getUnlockedVault(): StudioVaultData | null {
-  return activeVault;
+  return resolveEffectiveVault(rootVault, activeProfileKey);
 }
 
-export function hydrateRuntimeVault(data: StudioVaultData): void {
-  activeVault = data;
-  for (const listener of listeners) {
-    listener(data);
-  }
+export function setActiveVaultProfile(profile: VaultProfileKey): void {
+  activeProfileKey = profile;
+  notifyListeners(resolveEffectiveVault(rootVault, activeProfileKey));
+}
+
+export function hydrateRuntimeVault(
+  data: StudioVaultData,
+  profile: VaultProfileKey = 'main',
+): void {
+  rootVault = data;
+  activeProfileKey = profile;
+  notifyListeners(resolveEffectiveVault(rootVault, activeProfileKey));
 }
 
 export function clearRuntimeVault(): void {
-  activeVault = null;
-  for (const listener of listeners) {
-    listener(null);
-  }
+  rootVault = null;
+  activeProfileKey = 'main';
+  notifyListeners(null);
 }
 
 export async function unlockStudioVaultFromUrl(
   password: string,
   url = './studio-vault.enc.json',
+  profile: VaultProfileKey = 'main',
 ): Promise<StudioVaultData> {
   const res = await fetch(url, { cache: 'no-store' });
   if (!res.ok) {
@@ -154,6 +203,6 @@ export async function unlockStudioVaultFromUrl(
   if (!decrypted || decrypted.version !== 1 || !Array.isArray(decrypted.manifestLines)) {
     throw new Error('Decrypted vault payload is invalid.');
   }
-  hydrateRuntimeVault(decrypted);
-  return decrypted;
+  hydrateRuntimeVault(decrypted, profile);
+  return getUnlockedVault()!;
 }

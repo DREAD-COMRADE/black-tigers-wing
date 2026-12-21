@@ -12,9 +12,9 @@ import {
   pushDraft,
   undoLastPush,
 } from '../db/studioDb';
-import { MAIN_DB, listDrafts, saveDrafts } from '../db/workspaces';
+import { LEAN_DB, MAIN_DB, listDrafts, saveDrafts } from '../db/workspaces';
 import { inrToPaise } from '../utils/format';
-import { hydrateRuntimeVault } from '../vault/runtimeVault';
+import { getActiveVaultProfile, hydrateRuntimeVault, setActiveVaultProfile } from '../vault/runtimeVault';
 import { createSyntheticFixtureVault } from './fixtureVault';
 
 const mem = new Map<string, string>();
@@ -222,5 +222,37 @@ describe('IDs and drafts (Synthetic Fixture)', () => {
     expect(migrated.employeeDirectory.roles['Senior 3D Generalist']).toBe('SGE');
     expect(migrated.employeeDirectory.roles['Environment Artist']).toBe('EVA');
     expect(migrated.lastEmployeeSequence).toBe(0);
+  });
+
+  it('switches cleanly between Main and isolated Lean Plan profile and blocks pushing Lean to Main', async () => {
+    const gateway = new StudioDatabase(MAIN_DB);
+    await gateway.resetToBaseline(true);
+    expect((await gateway.listPeople())).toHaveLength(10);
+    expect(getActiveVaultProfile()).toBe('main');
+
+    // Switch to Lean Plan profile & isolated DB
+    gateway.switchDatabase(LEAN_DB);
+    expect(getActiveVaultProfile()).toBe('lean');
+    await gateway.resetToBaseline(true);
+    const leanPeople = await gateway.listPeople();
+    const leanCart = await gateway.listHardwareCartItems();
+    expect(leanPeople).toHaveLength(12);
+    expect(leanPeople.some((p) => p.role === 'Animator')).toBe(true);
+    // 0-qty cut item (line 50) is excluded from hardware cart
+    expect(leanCart.every((item) => item.quantity > 0)).toBe(true);
+    expect(leanCart.some((item) => item.id === 'cart_50')).toBe(false);
+    // Milestone bonus pool is 0% in Lean Plan
+    expect(await gateway.listIncentives()).toHaveLength(0);
+
+    // Block pushing Lean Plan to Main
+    await expect(
+      diffDraft({ id: LEAN_DB, name: 'Lean Plan', created: '2026-12-21', base: {} }),
+    ).rejects.toThrow(/cannot push to Main/i);
+    await expect(pushDraft([], 'Lean Plan', LEAN_DB)).rejects.toThrow(/cannot push to Main/i);
+
+    // Switch back to Main — untouched
+    gateway.switchDatabase(MAIN_DB);
+    setActiveVaultProfile('main');
+    expect((await gateway.listPeople())).toHaveLength(10);
   });
 });

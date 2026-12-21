@@ -15,7 +15,7 @@ import {
 import { formatDateDDMMMYYYY, formatINR, inrToPaise, paiseToInr } from '../utils/format';
 import { useBeforeUnloadWarning } from '../utils/useUnsavedChanges';
 import { encryptVaultPayload } from '../utils/vaultCrypto';
-import { getUnlockedVault } from '../vault/runtimeVault';
+import { getRootUnlockedVault } from '../vault/runtimeVault';
 
 interface SettingsScreenProps {
   settings: StudioSettings;
@@ -246,7 +246,7 @@ export function SettingsScreen({
     e.preventDefault();
     setErrorMsg('');
     setStatusMsg('');
-    const activeVault = getUnlockedVault();
+    const activeVault = getRootUnlockedVault();
     if (!activeVault) {
       setErrorMsg('No unlocked vault is loaded in memory.');
       return;

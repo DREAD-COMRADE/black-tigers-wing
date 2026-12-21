@@ -12,7 +12,7 @@ import {
 import { useTheme } from '../components/ThemeContext';
 import { FiveYearBudgetModelScreen } from './FiveYearBudgetModelScreen';
 import { studioDb } from '../db/studioDb';
-import type { StudioBackupPayload } from '../types/models';
+import type { Section5Allowance, Stage, StudioBackupPayload } from '../types/models';
 import {
   runSimulation,
   type SimulationResult,
@@ -28,6 +28,8 @@ import {
 
 interface SimulatorScreenProps {
   selectedMonth: string;
+  stages?: Stage[];
+  section5Allowances?: Section5Allowance[];
 }
 
 const DEFAULT_CONTROLS: SimulatorControls = {
@@ -41,7 +43,11 @@ const DEFAULT_CONTROLS: SimulatorControls = {
   fundingCutPercent: 0,
 };
 
-export function SimulatorScreen({ selectedMonth }: SimulatorScreenProps) {
+export function SimulatorScreen({
+  selectedMonth,
+  stages,
+  section5Allowances,
+}: SimulatorScreenProps) {
   const t = useTheme();
   const [mode, setMode] = useState<'five_year_model' | 'live_stress'>('five_year_model');
   const [snapshot, setSnapshot] = useState<StudioBackupPayload | null>(null);
@@ -122,7 +128,10 @@ export function SimulatorScreen({ selectedMonth }: SimulatorScreenProps) {
       </div>
 
       {mode === 'five_year_model' ? (
-        <FiveYearBudgetModelScreen />
+        <FiveYearBudgetModelScreen
+          stages={stages}
+          section5Allowances={section5Allowances}
+        />
       ) : (
         <>
           <div className={`p-3.5 border rounded ${t.surfaceMuted} flex flex-wrap items-center justify-between gap-2 text-xs`}>

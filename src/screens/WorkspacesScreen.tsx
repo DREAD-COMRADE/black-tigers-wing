@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useTheme } from '../components/ThemeContext';
 import {
+  StudioDatabase,
   buildAiExportPayload,
   createDraft,
   diffDraft,
@@ -13,14 +14,17 @@ import {
   type DraftChange,
 } from '../db/studioDb';
 import {
+  LEAN_DB,
   MAIN_DB,
   PUSH_TABLES,
   activeDbName,
+  isLeanWorkspace,
   listDrafts,
   saveDrafts,
   switchTo,
   type Draft,
 } from '../db/workspaces';
+import { getActiveVaultProfile, setActiveVaultProfile } from '../vault/runtimeVault';
 import type { PushBackupRecord } from '../types/models';
 import { downloadTextFile } from '../utils/csv';
 import { formatDateDDMMMYYYY, formatINR, formatMonthMMMYYYY } from '../utils/format';
@@ -151,8 +155,27 @@ export function WorkspacesScreen({ onRefresh }: WorkspacesScreenProps) {
   const [confirmDiscard, setConfirmDiscard] = useState<Draft | null>(null);
   const [confirmPush, setConfirmPush] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState(false);
+  const [confirmResetLean, setConfirmResetLean] = useState(false);
 
   const active = activeDbName();
+  const isLean = isLeanWorkspace(active);
+
+  async function handleResetLeanPlan() {
+    setConfirmResetLean(false);
+    const prevProfile = getActiveVaultProfile();
+    await run(async () => {
+      setActiveVaultProfile('lean');
+      const leanGateway = new StudioDatabase(LEAN_DB);
+      await leanGateway.resetToBaseline(true);
+      if (isLean) {
+        onRefresh?.();
+        await loadMeta();
+      } else {
+        setActiveVaultProfile(prevProfile);
+      }
+      setMessage('Lean Plan workspace reset to encrypted Lean baseline. Main was not touched.');
+    });
+  }
 
   const loadMeta = useCallback(async () => {
     const [backup, people, assets, stages] = await Promise.all([
@@ -280,7 +303,7 @@ export function WorkspacesScreen({ onRefresh }: WorkspacesScreenProps) {
     if (!review) return;
     await run(async () => {
       const selected = review.changes.filter((c) => picked.has(c.key) && !c.blocked);
-      const count = await pushDraft(selected, review.draft.name);
+      const count = await pushDraft(selected, review.draft.name, review.draft.id);
       setMessage(
         `Pushed ${count} verified change(s) to Main. An automatic backup of Main was saved (use Undo Last Push if needed).`,
       );
@@ -305,6 +328,77 @@ export function WorkspacesScreen({ onRefresh }: WorkspacesScreenProps) {
 
   return (
     <div className="space-y-4 text-sm">
+      {/* Built-in Scenario Workspaces */}
+      <div className={`${t.card} space-y-3`}>
+        <div className="space-y-1">
+          <h3 className="text-sm font-semibold">Built-in Scenario Workspaces</h3>
+          <p className={`text-xs ${t.muted}`}>
+            Switch cleanly between your Main plan and the isolated Lean Plan. Switching updates team, payroll, hardware manifest, running costs, and the 5-year model from the encrypted vault with zero reload.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className={`border rounded-xl p-3.5 ${t.surfaceMuted} flex flex-col justify-between gap-3`}>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold">Main Studio Plan</p>
+                {active === MAIN_DB && (
+                  <span className={`px-2 py-0.5 text-[10px] ${t.badgeSuccess}`}>Active</span>
+                )}
+              </div>
+              <p className={`text-xs ${t.muted}`}>
+                Primary studio baseline database. Protected from automatic pushes by scenario workspaces.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {active !== MAIN_DB && (
+                <button
+                  type="button"
+                  onClick={() => switchTo(MAIN_DB)}
+                  className={`px-3 py-1.5 text-xs ${t.btnPrimary} cursor-pointer`}
+                >
+                  Open Main
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className={`border rounded-xl p-3.5 ${t.surfaceMuted} flex flex-col justify-between gap-3`}>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-semibold">Lean Plan (2nd Workspace)</p>
+                <div className="flex items-center gap-1.5">
+                  <span className={`px-2 py-0.5 text-[10px] ${t.badge}`}>Isolated · Never pushes to Main</span>
+                  {isLean && (
+                    <span className={`px-2 py-0.5 text-[10px] ${t.badgeSuccess}`}>Active</span>
+                  )}
+                </div>
+              </div>
+              <p className={`text-xs ${t.muted}`}>
+                Separate IndexedDB database &amp; encrypted Lean vault profile (expanded roster, leaner seats, adjusted allowances &amp; policies).
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {!isLean && (
+                <button
+                  type="button"
+                  onClick={() => switchTo(LEAN_DB)}
+                  className={`px-3 py-1.5 text-xs ${t.btnPrimary} cursor-pointer`}
+                >
+                  Open Lean Plan
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setConfirmResetLean(true)}
+                className={`px-3 py-1.5 text-xs ${t.btnSecondary} cursor-pointer`}
+              >
+                Reset Lean Plan
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div className={`${t.card} space-y-3`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
@@ -575,6 +669,16 @@ export function WorkspacesScreen({ onRefresh }: WorkspacesScreenProps) {
         confirmLabel="Push to Main"
         onCancel={() => setConfirmPush(false)}
         onConfirm={() => void handleConfirmedPush()}
+      />
+
+      <ConfirmDialog
+        open={confirmResetLean}
+        title="Reset Lean Plan Workspace?"
+        message="This resets the isolated Lean Plan database back to its encrypted Lean Plan baseline. Your Main studio database is never touched."
+        confirmLabel="Reset Lean Plan"
+        cancelLabel="Cancel"
+        onCancel={() => setConfirmResetLean(false)}
+        onConfirm={() => void handleResetLeanPlan()}
       />
 
       <ConfirmDialog

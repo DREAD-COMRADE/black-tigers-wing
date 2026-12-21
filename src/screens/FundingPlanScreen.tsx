@@ -30,8 +30,12 @@ import {
   inrToPaise,
   paiseToInr,
 } from '../utils/format';
+import { createDefaultBudgetAssumptions } from '../budgetModel/data/assumptions';
 import { CATEGORY_LOCKED_TOTALS } from '../budgetModel/data/manifest';
+import { runBudgetModel } from '../budgetModel/engine/calculator';
+import { activeDbName } from '../db/workspaces';
 import { notify } from '../utils/feedback';
+import { reconcileFiveYearModelWithStages } from '../utils/stageReconciliation';
 import { PDF_STAGE_ALLOCATIONS } from '../utils/studioPlan';
 import { useBeforeUnloadWarning } from '../utils/useUnsavedChanges';
 
@@ -121,6 +125,25 @@ export function FundingPlanScreen({
   const y1TotalMonthlyBurn = y1PayrollCtcMonthly + y1RunningMonthly;
   const section5Total = planExtras.section5Allowances.reduce((s, a) => s + a.amount, 0);
   const recoverableTotal = planExtras.officeRentDeposit + planExtras.recoverableGstCredit;
+
+  const reconciliation = useMemo(() => {
+    const baseAssumptions = createDefaultBudgetAssumptions();
+    let loaded = baseAssumptions;
+    try {
+      const raw = localStorage.getItem(`dcs.budgetModel.assumptions.v2:${activeDbName()}`);
+      if (raw) {
+        loaded = { ...baseAssumptions, ...JSON.parse(raw) };
+      }
+    } catch {
+      loaded = baseAssumptions;
+    }
+    const model = runBudgetModel(loaded);
+    return reconcileFiveYearModelWithStages({
+      model,
+      stages,
+      section5Allowances: planExtras.section5Allowances,
+    });
+  }, [stages, planExtras.section5Allowances]);
 
   const bucketSummary = useMemo(
     () =>
@@ -247,6 +270,68 @@ export function FundingPlanScreen({
           {Math.abs(stillToRaise) >= 10_000_000 && (
             <p className={`text-xs ${t.muted}`}>{formatINR(stillToRaise)}</p>
           )}
+        </div>
+      </div>
+
+      {/* Stage Target vs 5-Year Model Reconciliation */}
+      <div className={`border rounded-xl p-4 ${t.surface} space-y-3`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold">
+              Stage Target vs. 5-Year Model Reconciliation
+            </h3>
+            <p className={`text-xs ${t.muted}`}>
+              Compares live 5-year model outflow + Section 5 allowances directly against your stage targets so both sheets stay aligned.
+            </p>
+          </div>
+          <span className={`px-2 py-0.5 text-[11px] font-mono ${reconciliation.fitsTarget ? t.badgeSuccess : t.badgeStrong}`}>
+            {reconciliation.fitsTarget
+              ? 'Fits Target'
+              : `Over Target by ${formatINRCompact(inrToPaise(reconciliation.totalVarianceInr))}`}
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className={t.tableHeader}>
+                <th className="py-2 px-2 text-left">Stage</th>
+                <th className="py-2 px-2 text-right">5Y Model Outflow</th>
+                <th className="py-2 px-2 text-right">Sec 5 Allowances</th>
+                <th className="py-2 px-2 text-right">Combined Total</th>
+                <th className="py-2 px-2 text-right">Stage Target</th>
+                <th className="py-2 px-2 text-right">Gap / Variance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {reconciliation.rows.map((r) => (
+                <tr key={r.stageId} className={`border-b ${t.border}`}>
+                  <td className="py-2 px-2 font-medium">
+                    {r.stageName} <span className={`font-normal ${t.muted}`}>({r.window})</span>
+                  </td>
+                  <td className="py-2 px-2 text-right font-mono">{formatINRCompact(inrToPaise(r.modelBurnInr))}</td>
+                  <td className="py-2 px-2 text-right font-mono">{formatINRCompact(inrToPaise(r.allowancesInr))}</td>
+                  <td className="py-2 px-2 text-right font-mono font-semibold">{formatINRCompact(inrToPaise(r.modelPlusAllowancesInr))}</td>
+                  <td className="py-2 px-2 text-right font-mono">{formatINRCompact(inrToPaise(r.stageTargetInr))}</td>
+                  <td className={`py-2 px-2 text-right font-mono font-semibold ${r.fitsTarget ? t.textSuccess : ''}`}>
+                    {r.varianceInr > 0 ? '+' : ''}
+                    {formatINRCompact(inrToPaise(r.varianceInr))}
+                  </td>
+                </tr>
+              ))}
+              <tr className={`font-semibold border-t ${t.border}`}>
+                <td className="py-2 px-2">Total (5 Years)</td>
+                <td className="py-2 px-2 text-right font-mono">{formatINRCompact(inrToPaise(reconciliation.totalModelBurnInr))}</td>
+                <td className="py-2 px-2 text-right font-mono">{formatINRCompact(inrToPaise(reconciliation.totalAllowancesInr))}</td>
+                <td className="py-2 px-2 text-right font-mono">{formatINRCompact(inrToPaise(reconciliation.totalModelPlusAllowancesInr))}</td>
+                <td className="py-2 px-2 text-right font-mono">{formatINRCompact(inrToPaise(reconciliation.totalStageTargetInr))}</td>
+                <td className={`py-2 px-2 text-right font-mono ${reconciliation.fitsTarget ? t.textSuccess : ''}`}>
+                  {reconciliation.totalVarianceInr > 0 ? '+' : ''}
+                  {formatINRCompact(inrToPaise(reconciliation.totalVarianceInr))}
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
 

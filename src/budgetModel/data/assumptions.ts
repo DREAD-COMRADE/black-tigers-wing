@@ -20,6 +20,7 @@ onVaultHydrate((vault) => {
 export function createDefaultBudgetAssumptions(): BudgetAssumptions {
   const vault = getUnlockedVault();
   const d = vault?.planDefaults;
+  const md = vault?.modelDefaults;
   return {
     openingCashInr: 0,
     minimumCashReserveMonths: 3,
@@ -28,12 +29,12 @@ export function createDefaultBudgetAssumptions(): BudgetAssumptions {
 
     rentDepositMonths: 6,
     legalFoundersIpContractsInr: 75000,
-    recruitmentPctY1: 10,
+    recruitmentPctY1: md?.recruitmentPctY1 ?? 10,
     recruitmentPctY2to5: 3,
     extraFitOutInr: 0,
     conferenceRoomTvInr: 0,
 
-    artSeatCount: 6,
+    artSeatCount: md?.artSeatCount ?? 6,
     runningCosts: vault ? vault.defaultRunningCosts.map((r) => ({ ...r })) : [],
     contingencyPct: 10,
     engineLicenceCostMonthlyInr: 0,
@@ -53,8 +54,8 @@ export function createDefaultBudgetAssumptions(): BudgetAssumptions {
     edliAdminRatePct: 1,
     gratuityPctOfBasic: 4.81,
     healthInsuranceAnnualPerHeadInr: d?.healthInsuranceAnnualPerPersonInr ?? 15000,
-    retentionBonusPctOfStaffGross: 5,
-    milestoneBonusPoolPctOfStaffGross: 5,
+    retentionBonusPctOfStaffGross: md?.retentionBonusPctOfStaffGross ?? 5,
+    milestoneBonusPoolPctOfStaffGross: md?.milestoneBonusPoolPctOfStaffGross ?? 5,
     statutoryBonusBasis: 'actual_basic',
     statutoryBonusCeilingInr: 7000,
     statutoryBonusEligibleBasicLimitInr: 21000,
