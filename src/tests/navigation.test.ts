@@ -7,7 +7,7 @@ import {
 } from '../utils/navigation';
 
 describe('Phase 1 — Section & Tab Navigation', () => {
-  it('defines the 7 sidebar sections (Public + 6 admin) and all 15 tabs', () => {
+  it('defines the 7 sidebar sections (Public + 6 admin) and all 16 tabs', () => {
     expect(DEFAULT_ROUTE).toEqual({ section: 'public', tab: 'public' });
     expect(NAV_SECTIONS.map((s) => s.label)).toEqual([
       'Public',
@@ -25,6 +25,7 @@ describe('Phase 1 — Section & Tab Navigation', () => {
       'Expenses',
       'Running Costs',
       'Funding Plan',
+      'Allocations (%)',
       'People',
       'Payroll',
       'Raises and Bonus',
@@ -45,6 +46,10 @@ describe('Phase 1 — Section & Tab Navigation', () => {
     expect(parseHashRoute('#money/expenses')).toEqual({
       section: 'money',
       tab: 'expenses',
+    });
+    expect(parseHashRoute('#money/allocations')).toEqual({
+      section: 'money',
+      tab: 'allocations',
     });
     expect(parseHashRoute('#team')).toEqual({
       section: 'team',

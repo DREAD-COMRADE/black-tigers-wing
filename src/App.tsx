@@ -38,6 +38,7 @@ import {
   isVaultUnlocked,
   unlockStudioVaultFromUrl,
 } from './vault/runtimeVault';
+import { AllocationsScreen } from './screens/AllocationsScreen';
 import { AnalyticsScreen } from './screens/AnalyticsScreen';
 import { DefectsScreen } from './screens/DefectsScreen';
 import { ExpensesScreen } from './screens/ExpensesScreen';
@@ -90,7 +91,7 @@ import {
 const SECTION_SUBTITLES: Record<SectionId, string> = {
   public: 'High-level studio overview and development roadmap',
   home: 'Live cash runway, commitments, and studio pulse',
-  money: 'Ledger, expenses, recurring ops, and 5-year funding plan',
+  money: 'Ledger, expenses, recurring ops, funding plan, and % allocations',
   team: 'Roster, 9-tag Art matrix, payroll, and merit pool',
   assets: 'Hardware procurement cart, studio rigs, and defect tracker',
   insights: '12-month forecast, cash charts, and what-if simulator',
@@ -944,6 +945,22 @@ export function App() {
                     hardwareCartItems={data.hardwareCartItems}
                     settings={data.settings}
                     onRefresh={refresh}
+                  />
+                )}
+
+                {route.tab === 'allocations' && (
+                  <AllocationsScreen
+                    stages={data.stages}
+                    incomes={data.incomes}
+                    people={data.people}
+                    runningCosts={data.runningCosts}
+                    bonuses={data.bonuses}
+                    payslips={data.payslips}
+                    payrollRuns={data.payrollRuns}
+                    expenses={data.expenses}
+                    hardwareCartItems={data.hardwareCartItems}
+                    settings={data.settings}
+                    selectedMonth={selectedMonth}
                   />
                 )}
 

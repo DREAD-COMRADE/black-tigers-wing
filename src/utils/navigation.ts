@@ -7,6 +7,7 @@ export type TabId =
   | 'expenses'
   | 'running-costs'
   | 'funding'
+  | 'allocations'
   | 'people'
   | 'payroll'
   | 'raises'
@@ -52,6 +53,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { id: 'expenses', label: 'Expenses' },
       { id: 'running-costs', label: 'Running Costs' },
       { id: 'funding', label: 'Funding Plan' },
+      { id: 'allocations', label: 'Allocations (%)' },
     ],
   },
   {
