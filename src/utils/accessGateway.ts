@@ -87,6 +87,24 @@ export interface AdminAccessStateResponse {
   auditLog?: AccessAuditEntry[];
 }
 
+export interface AccessDecisionParams {
+  action: 'approve' | 'deny';
+  id: string;
+  token: string;
+  isTest?: boolean;
+}
+
+export interface AccessDecisionResult {
+  ok: boolean;
+  outcome: 'approved' | 'denied' | 'expired' | 'invalid';
+  authCode?: string;
+  station?: string;
+  method?: string;
+  timeZ?: string;
+  message?: string;
+  error?: string;
+}
+
 export const DEFAULT_ACCESS_CONFIG: AccessGatewayConfig = {
   version: 1,
   gatewayUrl: '',
@@ -259,6 +277,8 @@ async function postGateway<T>(gatewayUrl: string, body: Record<string, unknown>)
   }
   const res = await fetch(gatewayUrl, {
     method: 'POST',
+    // Omit Google account cookies so multi-account Android/Gmail browsers never trigger Drive errors
+    credentials: 'omit',
     // text/plain avoids CORS preflight OPTIONS on Google Apps Script Web Apps
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     redirect: 'follow',
@@ -369,5 +389,38 @@ export function sendTestAccessEmail(
     action: 'send_test_email',
     adminSessionToken: adminSessionToken ?? '',
     method,
+  });
+}
+
+export function parseAccessDecisionHash(hash: string): AccessDecisionParams | null {
+  const cleaned = (hash || '').trim();
+  const match = cleaned.match(/^#\/?access-decision(?:\?(.*))?$/i);
+  if (!match) return null;
+  const params = new URLSearchParams(match[1] ?? '');
+  const actionRaw = (params.get('action') ?? '').trim().toLowerCase();
+  if (actionRaw !== 'approve' && actionRaw !== 'deny') return null;
+  const isTest = params.get('test') === '1';
+  const id = (params.get('id') ?? '').trim();
+  const token = (params.get('token') ?? '').trim();
+  if (!isTest && (!id || !token)) return null;
+  return {
+    action: actionRaw,
+    id,
+    token,
+    ...(isTest ? { isTest: true } : {}),
+  };
+}
+
+export function submitAccessDecision(
+  gatewayUrl: string,
+  decision: 'approve' | 'deny',
+  requestId: string,
+  token: string,
+): Promise<AccessDecisionResult> {
+  return postGateway<AccessDecisionResult>(gatewayUrl, {
+    action: 'decide',
+    decision,
+    requestId,
+    token,
   });
 }

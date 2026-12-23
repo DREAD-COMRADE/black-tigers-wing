@@ -14,6 +14,7 @@ var PLACEHOLDER_CONFIG = {
   ADMIN_PASSWORD_SALT: '__ADMIN_PASSWORD_SALT__',
   ADMIN_PASSWORD_HASH: '__ADMIN_PASSWORD_HASH__',
   ADMIN_EMAIL: 'dreadcomrade@gmail.com',
+  PORTAL_URL: 'https://dread-comrade.github.io/black-tigers-wing/',
   SHIELD_ICON_URL: 'https://dread-comrade.github.io/black-tigers-wing/icons/auth-shield.png',
   STUDIO_LABEL: 'GAME DEVELOPMENT STUDIO',
 };
@@ -48,6 +49,7 @@ function initializeProperties() {
   props.setProperty('ADMIN_PASSWORD_SALT', PLACEHOLDER_CONFIG.ADMIN_PASSWORD_SALT);
   props.setProperty('ADMIN_PASSWORD_HASH', PLACEHOLDER_CONFIG.ADMIN_PASSWORD_HASH);
   props.setProperty('ADMIN_EMAIL', PLACEHOLDER_CONFIG.ADMIN_EMAIL);
+  props.setProperty('PORTAL_URL', PLACEHOLDER_CONFIG.PORTAL_URL);
   props.setProperty('SHIELD_ICON_URL', PLACEHOLDER_CONFIG.SHIELD_ICON_URL);
   props.setProperty('STUDIO_LABEL', PLACEHOLDER_CONFIG.STUDIO_LABEL);
   if (!props.getProperty('POLICY_JSON')) {
@@ -120,6 +122,27 @@ function doPost(e) {
 
     if (action === 'cancel') {
       return handleCancel(body);
+    }
+
+    if (action === 'decide') {
+      var decisionAction = String(body.decision || '').trim().toLowerCase();
+      if (decisionAction !== 'approve' && decisionAction !== 'deny') {
+        return jsonResponse({ ok: false, outcome: 'invalid', error: 'Invalid decision action.' });
+      }
+      var outcomeRes = processDecision(
+        decisionAction,
+        String(body.requestId || ''),
+        String(body.token || ''),
+      );
+      return jsonResponse({
+        ok: true,
+        outcome: outcomeRes.outcome,
+        authCode: outcomeRes.authCode,
+        station: outcomeRes.station,
+        method: outcomeRes.method,
+        timeZ: outcomeRes.timeZ,
+        message: outcomeRes.message,
+      });
     }
 
     if (action === 'get_admin_access_state') {
@@ -284,16 +307,17 @@ function handleAccessRequest(body) {
     }
     props.setProperty('PENDING_REQUESTS_JSON', JSON.stringify(pending));
 
-    var baseUrl = ScriptApp.getService().getUrl();
+    var portalUrl = props.getProperty('PORTAL_URL') || PLACEHOLDER_CONFIG.PORTAL_URL;
+    if (portalUrl.charAt(portalUrl.length - 1) !== '/') portalUrl += '/';
     var approveUrl =
-      baseUrl +
-      '?action=approve&id=' +
+      portalUrl +
+      '#access-decision?action=approve&id=' +
       encodeURIComponent(requestId) +
       '&token=' +
       encodeURIComponent(approveToken);
     var denyUrl =
-      baseUrl +
-      '?action=deny&id=' +
+      portalUrl +
+      '#access-decision?action=deny&id=' +
       encodeURIComponent(requestId) +
       '&token=' +
       encodeURIComponent(denyToken);
@@ -418,7 +442,7 @@ function handleCancel(body) {
   }
 }
 
-function handleDecisionLink(action, requestId, token) {
+function processDecision(action, requestId, token) {
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -428,24 +452,38 @@ function handleDecisionLink(action, requestId, token) {
     var item = findByRequestId(pending, requestId);
 
     if (!item || !token) {
-      return htmlDecisionOutput('invalid', 'AUTH-SEC // 00', 'UNKNOWN', 'UNKNOWN', formatUtcZTime(new Date(now)));
+      return {
+        outcome: 'invalid',
+        authCode: 'AUTH-SEC // 00',
+        station: 'UNKNOWN',
+        method: 'UNKNOWN',
+        timeZ: formatUtcZTime(new Date(now)),
+        message: 'This verification link is invalid or was already consumed.',
+      };
     }
 
     var expectedToken = action === 'approve' ? item.approveToken : item.denyToken;
     if (!expectedToken || !constantTimeEqual(expectedToken, token)) {
-      return htmlDecisionOutput('invalid', item.authCode, item.station, item.method, item.timeZ);
+      return {
+        outcome: 'invalid',
+        authCode: item.authCode,
+        station: item.station,
+        method: item.method,
+        timeZ: item.timeZ,
+        message: 'This verification link is invalid or was already consumed.',
+      };
     }
 
     if (item.status !== 'pending') {
       var prevOutcome = item.status === 'approved' ? 'approved' : item.status === 'denied' ? 'denied' : 'expired';
-      return htmlDecisionOutput(
-        prevOutcome,
-        item.authCode,
-        item.station,
-        item.method,
-        item.timeZ,
-        'This request was already processed as ' + item.status.toUpperCase() + '.',
-      );
+      return {
+        outcome: prevOutcome,
+        authCode: item.authCode,
+        station: item.station,
+        method: item.method,
+        timeZ: item.timeZ,
+        message: 'This request was already processed as ' + item.status.toUpperCase() + '.',
+      };
     }
 
     if (now > item.expiresAt) {
@@ -461,7 +499,14 @@ function handleDecisionLink(action, requestId, token) {
         method: item.method,
         status: 'expired',
       });
-      return htmlDecisionOutput('expired', item.authCode, item.station, item.method, item.timeZ);
+      return {
+        outcome: 'expired',
+        authCode: item.authCode,
+        station: item.station,
+        method: item.method,
+        timeZ: item.timeZ,
+        message: 'This approval link has expired. Ask the requester to submit a new request.',
+      };
     }
 
     item.status = action === 'approve' ? 'approved' : 'denied';
@@ -478,10 +523,32 @@ function handleDecisionLink(action, requestId, token) {
       status: item.status,
     });
 
-    return htmlDecisionOutput(item.status, item.authCode, item.station, item.method, item.timeZ);
+    return {
+      outcome: item.status,
+      authCode: item.authCode,
+      station: item.station,
+      method: item.method,
+      timeZ: item.timeZ,
+      message:
+        item.status === 'approved'
+          ? 'Authorization recorded. The waiting terminal will decrypt and unlock automatically.'
+          : 'Request rejected. No decryption key was released.',
+    };
   } finally {
     lock.releaseLock();
   }
+}
+
+function handleDecisionLink(action, requestId, token) {
+  var result = processDecision(action, requestId, token);
+  return htmlDecisionOutput(
+    result.outcome,
+    result.authCode,
+    result.station,
+    result.method,
+    result.timeZ,
+    result.message,
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -604,7 +671,8 @@ function handleSendTestEmail(body) {
         : 'ADMIN REQ [NO PWD]';
   var seq = nextAuthSeq(props);
   var authCode = formatAuthSecTag(seq);
-  var selfUrl = ScriptApp.getService().getUrl();
+  var portalUrl = props.getProperty('PORTAL_URL') || PLACEHOLDER_CONFIG.PORTAL_URL;
+  if (portalUrl.charAt(portalUrl.length - 1) !== '/') portalUrl += '/';
 
   sendAccessEmail({
     to: policy.adminEmail,
@@ -617,8 +685,8 @@ function handleSendTestEmail(body) {
     timeIst: formatIstTime(now),
     requestId: 'TEST-' + shortId(),
     ttlMinutes: Math.max(1, Math.round(policy.requestTtlSeconds / 60)),
-    approveUrl: selfUrl,
-    denyUrl: selfUrl,
+    approveUrl: portalUrl + '#access-decision?action=approve&test=1',
+    denyUrl: portalUrl + '#access-decision?action=deny&test=1',
     isTest: true,
   });
 

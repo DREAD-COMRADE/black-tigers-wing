@@ -12,9 +12,11 @@ import {
   clearAdminSessionToken,
   getAdminSessionToken,
   isAllowedGatewayUrl,
+  parseAccessDecisionHash,
   pollAccessRequest,
   requestAdminAccess,
   setAdminSessionToken,
+  submitAccessDecision,
 } from '../utils/accessGateway';
 import { decryptVaultPayload, encryptVaultPayload } from '../utils/vaultCrypto';
 
@@ -282,6 +284,53 @@ describe('accessGateway client flows', () => {
     const cancelled = await cancelAccessRequest(MOCK_GW, 'REQ-PWD', 'ps-2');
     expect(cancelled.status).toBe('cancelled');
   });
+
+  it('parses #access-decision hashes cleanly and ignores unrelated hashes', () => {
+    expect(
+      parseAccessDecisionHash('#access-decision?action=approve&id=REQ-1&token=abc'),
+    ).toEqual({ action: 'approve', id: 'REQ-1', token: 'abc' });
+    expect(
+      parseAccessDecisionHash('#/access-decision?action=deny&id=REQ-2&token=xyz'),
+    ).toEqual({ action: 'deny', id: 'REQ-2', token: 'xyz' });
+    expect(parseAccessDecisionHash('#access-decision?action=approve&test=1')).toEqual({
+      action: 'approve',
+      id: '',
+      token: '',
+      isTest: true,
+    });
+    expect(parseAccessDecisionHash('#access-decision?action=approve')).toBeNull();
+    expect(parseAccessDecisionHash('#access-decision?action=maybe&id=1&token=a')).toBeNull();
+    expect(parseAccessDecisionHash('#public/public')).toBeNull();
+  });
+
+  it('submits JSON decide request with credentials: omit', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          outcome: 'approved',
+          authCode: 'AUTH-SEC // 09',
+          station: 'TERMINAL-04',
+          method: 'ADMIN REQ [NO PWD]',
+          timeZ: '0830Z',
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const res = await submitAccessDecision(MOCK_GW, 'approve', 'REQ-9', 'tok-9');
+    expect(res.ok).toBe(true);
+    expect(res.outcome).toBe('approved');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(init?.credentials).toBe('omit');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      action: 'decide',
+      decision: 'approve',
+      requestId: 'REQ-9',
+      token: 'tok-9',
+    });
+  });
 });
 
 describe('committed access artifacts security audit', () => {
@@ -312,6 +361,10 @@ describe('committed access artifacts security audit', () => {
     expect(raw).toContain('__VAULT_MASTER_KEY__');
     expect(raw).toContain('__ADMIN_PASSWORD_SALT__');
     expect(raw).toContain('__ADMIN_PASSWORD_HASH__');
+    expect(raw).toContain("action === 'decide'");
+    expect(raw).toContain('#access-decision?action=approve&id=');
+    expect(raw).toContain('#access-decision?action=deny&id=');
+    expect(raw).toContain('https://dread-comrade.github.io/black-tigers-wing/');
     expect(raw).not.toContain('127.0.0.1');
     const envPwd = process.env.STUDIO_ADMIN_PASSWORD?.trim();
     if (envPwd) expect(raw).not.toContain(envPwd);

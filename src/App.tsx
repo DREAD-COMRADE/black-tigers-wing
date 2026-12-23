@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { Toaster } from 'sonner';
+import { AccessDecisionScreen } from './components/AccessDecisionScreen';
 import { CommandPalette } from './components/CommandPalette';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AdminGateCard, AdminLoginModal } from './components/PasscodeLock';
@@ -44,7 +45,9 @@ import {
 } from './db/workspaces';
 import {
   clearAdminSessionToken,
+  parseAccessDecisionHash,
   setAdminSessionToken,
+  type AccessDecisionParams,
 } from './utils/accessGateway';
 import {
   clearRuntimeVault,
@@ -177,6 +180,9 @@ const EMPTY_DATA_STATE: AppDataState = {
 
 export function App() {
   const [dark, setDark] = useState(true);
+  const [accessDecision, setAccessDecision] = useState<AccessDecisionParams | null>(() =>
+    typeof window !== 'undefined' ? parseAccessDecisionHash(window.location.hash) : null,
+  );
   const [route, setRoute] = useState<NavRoute>(() => {
     if (isVaultUnlocked()) return loadSavedRoute();
     if (typeof window !== 'undefined') {
@@ -232,11 +238,17 @@ export function App() {
 
   // Persist initial route and respond to browser hash changes
   useEffect(() => {
-    persistRoute(route);
-  }, [route]);
+    if (!accessDecision) persistRoute(route);
+  }, [route, accessDecision]);
 
   useEffect(() => {
     function onHashChange() {
+      const dec = parseAccessDecisionHash(window.location.hash);
+      if (dec) {
+        setAccessDecision(dec);
+        return;
+      }
+      setAccessDecision(null);
       const parsed = parseHashRoute(window.location.hash);
       if (parsed) setRoute(parsed);
     }
@@ -469,6 +481,22 @@ export function App() {
       }}
     />
   );
+
+  if (accessDecision) {
+    return (
+      <ThemeContext.Provider value={tokens}>
+        {toaster}
+        <AccessDecisionScreen
+          decision={accessDecision}
+          onDone={() => {
+            setAccessDecision(null);
+            setSplashDone(true);
+            navigate({ section: 'public', tab: 'public' });
+          }}
+        />
+      </ThemeContext.Provider>
+    );
+  }
 
   if (!splashDone) {
     return (
