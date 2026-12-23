@@ -10,12 +10,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createSeedData } from '../src/db/seedData';
+import { buildStudioAllocationsSummary } from '../src/utils/allocations';
+import { buildPublicAllocationsSnapshot } from '../src/utils/publicAllocations';
 import { encryptVaultPayload } from '../src/utils/vaultCrypto';
-import type { StudioVaultData } from '../src/vault/runtimeVault';
+import {
+  clearRuntimeVault,
+  hydrateRuntimeVault,
+  type StudioVaultData,
+} from '../src/vault/runtimeVault';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const vaultSourceDir = path.join(rootDir, '.vault-source');
 const outFile = path.join(rootDir, 'public', 'studio-vault.enc.json');
+const publicAllocationsOutFile = path.join(rootDir, 'public', 'public-allocations.json');
 
 async function main() {
   const password = process.env.STUDIO_VAULT_PASSWORD?.trim();
@@ -92,8 +100,35 @@ async function main() {
   const envelope = await encryptVaultPayload(vaultData, password);
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   fs.writeFileSync(outFile, JSON.stringify(envelope, null, 2), 'utf8');
+
+  // Generate public percentage-only snapshot (ZERO rupee amounts, headcounts, SKUs, or vendors)
+  hydrateRuntimeVault(vaultData, 'main');
+  try {
+    const seed = createSeedData();
+    const summary = buildStudioAllocationsSummary({
+      stages: seed.stages,
+      people: seed.people,
+      runningCosts: seed.runningCosts,
+      bonuses: [],
+      payslips: [],
+      payrollRuns: [],
+      expenses: [],
+      hardwareCartItems: seed.hardwareCartItems,
+      settings: seed.settings,
+      todayIso: '2026-12-15',
+    });
+    const publicSnapshot = buildPublicAllocationsSnapshot(summary);
+    fs.writeFileSync(
+      publicAllocationsOutFile,
+      JSON.stringify(publicSnapshot, null, 2),
+      'utf8',
+    );
+  } finally {
+    clearRuntimeVault();
+  }
+
   console.log(
-    `Sealed Main (${vaultData.manifestLines.length} lines, ${vaultData.payrollRoles.length} roles) + Lean Plan (${leanProfile.manifestLines.filter((l) => l.qty > 0).length} active lines, ${leanProfile.payrollRoles.length} roles) into ${outFile} (${fs.statSync(outFile).size} bytes).`,
+    `Sealed Main (${vaultData.manifestLines.length} lines, ${vaultData.payrollRoles.length} roles) + Lean Plan (${leanProfile.manifestLines.filter((l) => l.qty > 0).length} active lines, ${leanProfile.payrollRoles.length} roles) into ${outFile} (${fs.statSync(outFile).size} bytes), and wrote %-only snapshot to ${publicAllocationsOutFile} (${fs.statSync(publicAllocationsOutFile).size} bytes).`,
   );
 }
 

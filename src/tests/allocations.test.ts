@@ -1,9 +1,12 @@
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createDefaultBudgetAssumptions } from '../budgetModel/data/assumptions';
 import { runBudgetModel } from '../budgetModel/engine/calculator';
 import { createSeedData } from '../db/seedData';
 import { buildStudioAllocationsSummary, pct } from '../utils/allocations';
+import { buildPublicAllocationsSnapshot } from '../utils/publicAllocations';
 import { reconcileFiveYearModelWithStages } from '../utils/stageReconciliation';
 import { hydrateRuntimeVault } from '../vault/runtimeVault';
 import { createSyntheticFixtureVault } from './fixtureVault';
@@ -101,5 +104,52 @@ describe('Studio Capital Allocations (%)', () => {
 
     const flat0 = runBudgetModel({ ...base, incrementScenario: 'flat_0' });
     expect(flat0.annuals[0]!.grossPayroll).toBe(flat0.annuals[4]!.grossPayroll);
+  });
+
+  it('strips rupee amounts, headcounts, and vendor details in public %-only snapshot', () => {
+    const seed = createSeedData();
+    const summary = buildStudioAllocationsSummary({
+      stages: seed.stages,
+      people: seed.people,
+      runningCosts: seed.runningCosts,
+      bonuses: [],
+      payslips: [],
+      payrollRuns: [],
+      expenses: [],
+      hardwareCartItems: seed.hardwareCartItems,
+      settings: seed.settings,
+      todayIso: '2026-12-15',
+    });
+    const pub = buildPublicAllocationsSnapshot(summary);
+    const json = JSON.stringify(pub);
+
+    expect(json).not.toContain('₹');
+    expect(json).not.toContain('amount');
+    expect(json).not.toContain('headcount');
+    expect(json).not.toContain('exGst');
+    expect(json).not.toContain('incGst');
+    expect(pub.masterSplit.reduce((s, x) => s + x.pct, 0)).toBeCloseTo(100, 0);
+    expect(pub.stageSplit.reduce((s, x) => s + x.pctOfTotal, 0)).toBeCloseTo(100, 0);
+
+    // Also audit generated public/public-allocations.json on disk for zero secrets/rupees
+    const pubPath = resolve(process.cwd(), 'public', 'public-allocations.json');
+    const diskText = readFileSync(pubPath, 'utf8');
+    expect(diskText).not.toContain('₹');
+    const forbidden = [
+      ['582', '1938'].join(''),
+      ['686', '0887'].join(''),
+      ['8900', '0000'].join(''),
+      ['670', '000'].join(''),
+      ['713', '000'].join(''),
+      ['RTX', '5060'].join(' '),
+      ['md', 'computers'].join(''),
+      ['prime', 'abgb'].join(''),
+      ['vedant', 'computers'].join(''),
+      ['nith', 'eesh'].join(''),
+      ['karum', 'puli'].join(' '),
+    ];
+    for (const marker of forbidden) {
+      expect(diskText.toLowerCase().includes(marker.toLowerCase())).toBe(false);
+    }
   });
 });

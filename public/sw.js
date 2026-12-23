@@ -54,17 +54,23 @@ self.addEventListener('fetch', (event) => {
   // Never stale-cache sw.js or the encrypted studio vault
   if (url.pathname.endsWith('/sw.js')) return;
 
-  if (url.pathname.endsWith('/studio-vault.enc.json')) {
+  if (
+    url.pathname.endsWith('/studio-vault.enc.json') ||
+    url.pathname.endsWith('/public-allocations.json')
+  ) {
+    const cacheKey = url.pathname.endsWith('/studio-vault.enc.json')
+      ? './studio-vault.enc.json'
+      : './public-allocations.json';
     event.respondWith(
       fetch(event.request, { cache: 'no-store' })
         .then((res) => {
           if (res.ok) {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put('./studio-vault.enc.json', copy));
+            caches.open(CACHE_NAME).then((c) => c.put(cacheKey, copy));
           }
           return res;
         })
-        .catch(() => caches.match('./studio-vault.enc.json')),
+        .catch(() => caches.match(cacheKey)),
     );
     return;
   }

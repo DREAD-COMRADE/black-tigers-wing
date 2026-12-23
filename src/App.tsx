@@ -57,6 +57,7 @@ import { HomeScreen } from './screens/HomeScreen';
 import { MoneyScreen } from './screens/MoneyScreen';
 import { PayrollScreen } from './screens/PayrollScreen';
 import { PeopleScreen } from './screens/PeopleScreen';
+import { PublicAllocationsScreen } from './screens/PublicAllocationsScreen';
 import { PublicScreen } from './screens/PublicScreen';
 import { RaisesBonusScreen } from './screens/RaisesBonusScreen';
 import { RunningCostsScreen } from './screens/RunningCostsScreen';
@@ -628,7 +629,7 @@ export function App() {
                   type="button"
                   onClick={() => navigate({ section: 'public', tab: 'public' })}
                   className={`w-full text-left px-3 py-2.5 rounded-lg cursor-pointer transition-all flex items-center justify-between border ${
-                    route.section === 'public'
+                    route.section === 'public' && route.tab === 'public'
                       ? dark
                         ? 'bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold shadow-xs'
                         : 'bg-zinc-950 text-white border-zinc-950 font-semibold shadow-xs'
@@ -636,10 +637,28 @@ export function App() {
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <span className={route.section === 'public' ? '' : tokens.muted}>
+                    <span className={route.section === 'public' && route.tab === 'public' ? '' : tokens.muted}>
                       {renderSectionIcon('public')}
                     </span>
                     <span className="text-xs font-medium truncate">Public</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate({ section: 'public', tab: 'public-allocations' })}
+                  className={`w-full text-left px-3 py-2.5 rounded-lg cursor-pointer transition-all flex items-center justify-between border ${
+                    route.section === 'public' && route.tab === 'public-allocations'
+                      ? dark
+                        ? 'bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold shadow-xs'
+                        : 'bg-zinc-950 text-white border-zinc-950 font-semibold shadow-xs'
+                      : `border-transparent ${tokens.text} ${tokens.hoverRow}`
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span className={route.section === 'public' && route.tab === 'public-allocations' ? '' : tokens.muted}>
+                      <TrendingUp className="w-4 h-4 shrink-0" />
+                    </span>
+                    <span className="text-xs font-medium truncate">Allocations (%)</span>
                   </span>
                 </button>
                 <button
@@ -888,7 +907,7 @@ export function App() {
 
           {/* Section Header + Tabs */}
           {(() => {
-            const isPublicRoute = route.section === 'public' && route.tab === 'public';
+            const isPublicRoute = route.section === 'public';
             return (
               <>
                 <div className={`no-print border-b ${tokens.border} px-4 sm:px-6 pt-4`}>
@@ -942,11 +961,41 @@ export function App() {
 
                 {/* Screen Body */}
                 <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto min-w-0">
-                  {isPublicRoute && (
+                  {isPublicRoute && route.tab === 'public' && (
                     <PublicScreen
                       isAdmin={isAdmin}
                       onOpenAdminLogin={() => setShowAdminLogin(true)}
                       onOpenAdminWorkspace={() => navigate({ section: 'home', tab: 'overview' })}
+                      onOpenPublicAllocations={() =>
+                        navigate({ section: 'public', tab: 'public-allocations' })
+                      }
+                    />
+                  )}
+
+                  {isPublicRoute && route.tab === 'public-allocations' && (
+                    <PublicAllocationsScreen
+                      isAdmin={isAdmin}
+                      onOpenAdminLogin={() => setShowAdminLogin(true)}
+                      onOpenFullAllocations={() =>
+                        navigate({ section: 'money', tab: 'allocations' })
+                      }
+                      adminData={
+                        isAdmin
+                          ? {
+                              stages: data.stages,
+                              incomes: data.incomes,
+                              people: data.people,
+                              runningCosts: data.runningCosts,
+                              bonuses: data.bonuses,
+                              payslips: data.payslips,
+                              payrollRuns: data.payrollRuns,
+                              expenses: data.expenses,
+                              hardwareCartItems: data.hardwareCartItems,
+                              settings: data.settings,
+                              selectedMonth,
+                            }
+                          : undefined
+                      }
                     />
                   )}
 

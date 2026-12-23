@@ -7,7 +7,7 @@ import {
 } from '../utils/navigation';
 
 describe('Phase 1 — Section & Tab Navigation', () => {
-  it('defines the 7 sidebar sections (Public + 6 admin) and all 16 tabs', () => {
+  it('defines the 7 sidebar sections (Public + 6 admin) and all 17 tabs', () => {
     expect(DEFAULT_ROUTE).toEqual({ section: 'public', tab: 'public' });
     expect(NAV_SECTIONS.map((s) => s.label)).toEqual([
       'Public',
@@ -20,6 +20,7 @@ describe('Phase 1 — Section & Tab Navigation', () => {
     ]);
     expect(NAV_SECTIONS.flatMap((s) => s.tabs.map((t) => t.label))).toEqual([
       'Overview',
+      'Allocations (%)',
       'Overview',
       'Ledger',
       'Expenses',
@@ -42,6 +43,10 @@ describe('Phase 1 — Section & Tab Navigation', () => {
     expect(parseHashRoute('#public/public')).toEqual({
       section: 'public',
       tab: 'public',
+    });
+    expect(parseHashRoute('#public/public-allocations')).toEqual({
+      section: 'public',
+      tab: 'public-allocations',
     });
     expect(parseHashRoute('#money/expenses')).toEqual({
       section: 'money',

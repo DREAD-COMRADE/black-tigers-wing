@@ -1,0 +1,224 @@
+{
+  "version": 1,
+  "masterSplit": [
+    {
+      "id": "people_5y",
+      "label": "People & Payroll (5 Years)",
+      "sublabel": "Gross + PF + gratuity + insurance + retention/milestone/statutory bonuses",
+      "pct": 54.04
+    },
+    {
+      "id": "running_5y",
+      "label": "Studio Running Overhead (5 Years)",
+      "sublabel": "Rent, utilities, software, ops, GST & 10% contingency",
+      "pct": 27.64
+    },
+    {
+      "id": "allowances_s5",
+      "label": "Section 5 Production & Launch Allowances",
+      "sublabel": "Marketing, producer, legal IP, QA & licensing",
+      "pct": 8.26
+    },
+    {
+      "id": "hardware_capex",
+      "label": "Hardware & Setup Capex",
+      "sublabel": "Day-1 manifest (inc-GST) + Y2–Y5 reserve if enabled",
+      "pct": 6.83
+    },
+    {
+      "id": "onetime_deposit",
+      "label": "One-Time Setup, Recruitment & Deposit",
+      "sublabel": "Rent deposit, legal setup & Y1–Y5 recruitment",
+      "pct": 3.24
+    }
+  ],
+  "stageSplit": [
+    {
+      "id": "stg_01",
+      "name": "Stage 1",
+      "window": "Years 1–2 (Dec 2026 – Nov 2028)",
+      "pctOfTotal": 39.33,
+      "basePlanPct": 93.83,
+      "allowancesPct": 0,
+      "recoverablePct": 6.17
+    },
+    {
+      "id": "stg_02",
+      "name": "Stage 2",
+      "window": "Year 3 (Dec 2028 – Nov 2029)",
+      "pctOfTotal": 19.1,
+      "basePlanPct": 85.88,
+      "allowancesPct": 14.12,
+      "recoverablePct": 0
+    },
+    {
+      "id": "stg_03",
+      "name": "Stage 3",
+      "window": "Years 4–5 (Dec 2029 – Nov 2031)",
+      "pctOfTotal": 41.57,
+      "basePlanPct": 84.05,
+      "allowancesPct": 15.95,
+      "recoverablePct": 0
+    }
+  ],
+  "burnMix": {
+    "payrollPct": 64.75,
+    "runningOpsPct": 35.25
+  },
+  "departmentPayrollSplit": [
+    {
+      "id": "dept_art",
+      "label": "Art",
+      "pctOfPayroll": 37.47,
+      "pctOfBurn": 23.88
+    },
+    {
+      "id": "dept_programming",
+      "label": "Programming",
+      "pctOfPayroll": 28.25,
+      "pctOfBurn": 18
+    },
+    {
+      "id": "dept_design",
+      "label": "Design",
+      "pctOfPayroll": 16.57,
+      "pctOfBurn": 10.56
+    },
+    {
+      "id": "dept_direction",
+      "label": "Direction",
+      "pctOfPayroll": 13.19,
+      "pctOfBurn": 8.4
+    },
+    {
+      "id": "dept_audio",
+      "label": "Audio",
+      "pctOfPayroll": 4.52,
+      "pctOfBurn": 2.88
+    }
+  ],
+  "runningOverheadSplit": [
+    {
+      "id": "rc_rent_&_facility",
+      "label": "Rent & Facility",
+      "pctOfOverhead": 49.68,
+      "pctOfBurn": 17.51
+    },
+    {
+      "id": "rc_utilities",
+      "label": "Utilities",
+      "pctOfOverhead": 12.92,
+      "pctOfBurn": 4.55
+    },
+    {
+      "id": "rc_software_&_licenses",
+      "label": "Software & Licenses",
+      "pctOfOverhead": 11.43,
+      "pctOfBurn": 4.03
+    },
+    {
+      "id": "rc_contingency",
+      "label": "Contingency",
+      "pctOfOverhead": 9.09,
+      "pctOfBurn": 3.2
+    },
+    {
+      "id": "rc_legal_&_compliance",
+      "label": "Legal & Compliance",
+      "pctOfOverhead": 6.95,
+      "pctOfBurn": 2.45
+    },
+    {
+      "id": "rc_other",
+      "label": "Other",
+      "pctOfOverhead": 6.21,
+      "pctOfBurn": 2.19
+    },
+    {
+      "id": "rc_housekeeping_&_pantry",
+      "label": "Housekeeping & Pantry",
+      "pctOfOverhead": 3.73,
+      "pctOfBurn": 1.31
+    }
+  ],
+  "hardwareCategorySplit": [
+    {
+      "id": "hw_cat_1",
+      "label": "1. Workstation PCs",
+      "pctOfHardware": 52.98,
+      "pctOfTotalFunding": 4.08
+    },
+    {
+      "id": "hw_cat_8",
+      "label": "8. Furniture, HVAC, power, security, fit-out",
+      "pctOfHardware": 22.14,
+      "pctOfTotalFunding": 1.71
+    },
+    {
+      "id": "hw_cat_2",
+      "label": "2. Displays, power, mounts",
+      "pctOfHardware": 7.95,
+      "pctOfTotalFunding": 0.61
+    },
+    {
+      "id": "hw_cat_4",
+      "label": "4. Storage and network",
+      "pctOfHardware": 7.37,
+      "pctOfTotalFunding": 0.57
+    },
+    {
+      "id": "hw_cat_3",
+      "label": "3. Peripherals, pen tablets, headsets, QA",
+      "pctOfHardware": 4.22,
+      "pctOfTotalFunding": 0.32
+    },
+    {
+      "id": "hw_cat_7",
+      "label": "7. Software licences and registration",
+      "pctOfHardware": 3.25,
+      "pctOfTotalFunding": 0.25
+    },
+    {
+      "id": "hw_cat_5",
+      "label": "5. Audio production and acoustics",
+      "pctOfHardware": 1.81,
+      "pctOfTotalFunding": 0.14
+    },
+    {
+      "id": "hw_cat_6",
+      "label": "6. Day-1 spares",
+      "pctOfHardware": 0.29,
+      "pctOfTotalFunding": 0.02
+    }
+  ],
+  "allowanceSplit": [
+    {
+      "id": "s5_mkt",
+      "label": "Marketing, trailers, events & store fees",
+      "stageWindow": "Stage 3 (Years 4–5)",
+      "pctOfAllowances": 42.17,
+      "pctOfTotalFunding": 3.93
+    },
+    {
+      "id": "s5_pm",
+      "label": "Producer / Project Manager",
+      "stageWindow": "Stages 2–3 (Years 2–5)",
+      "pctOfAllowances": 36.14,
+      "pctOfTotalFunding": 3.37
+    },
+    {
+      "id": "s5_qa",
+      "label": "Plugins, music licensing, QA, voice & DAW",
+      "stageWindow": "Stages 2–3 (Years 3–5)",
+      "pctOfAllowances": 12.05,
+      "pctOfTotalFunding": 1.12
+    },
+    {
+      "id": "s5_leg",
+      "label": "Legal (IP, contracts & compliance)",
+      "stageWindow": "Stage 2 (Year 3)",
+      "pctOfAllowances": 9.64,
+      "pctOfTotalFunding": 0.9
+    }
+  ]
+}

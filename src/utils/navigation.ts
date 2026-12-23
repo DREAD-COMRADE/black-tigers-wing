@@ -2,6 +2,7 @@ export type SectionId = 'public' | 'home' | 'money' | 'team' | 'assets' | 'insig
 
 export type TabId =
   | 'public'
+  | 'public-allocations'
   | 'overview'
   | 'ledger'
   | 'expenses'
@@ -38,7 +39,10 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: 'public',
     label: 'Public',
-    tabs: [{ id: 'public', label: 'Overview' }],
+    tabs: [
+      { id: 'public', label: 'Overview' },
+      { id: 'public-allocations', label: 'Allocations (%)' },
+    ],
   },
   {
     id: 'home',

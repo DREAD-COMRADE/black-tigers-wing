@@ -1,4 +1,4 @@
-import { Compass, Layers, Lock, ShieldCheck, Sparkles, Target, Wrench } from 'lucide-react';
+import { Compass, Layers, Lock, PieChart, ShieldCheck, Sparkles, Target, Wrench } from 'lucide-react';
 import { useTheme } from '../components/ThemeContext';
 import { DEFAULT_STUDIO_NAME, STUDIO_TAMIL_NAME } from '../db/seedData';
 
@@ -6,6 +6,7 @@ interface PublicScreenProps {
   isAdmin: boolean;
   onOpenAdminLogin: () => void;
   onOpenAdminWorkspace?: () => void;
+  onOpenPublicAllocations?: () => void;
 }
 
 const WHAT_WE_DO = [
@@ -83,6 +84,7 @@ export function PublicScreen({
   isAdmin,
   onOpenAdminLogin,
   onOpenAdminWorkspace,
+  onOpenPublicAllocations,
 }: PublicScreenProps) {
   const t = useTheme();
 
@@ -147,6 +149,16 @@ export function PublicScreen({
                 >
                   <Lock className="w-3.5 h-3.5" />
                   <span>Admin Login</span>
+                </button>
+              )}
+              {onOpenPublicAllocations && (
+                <button
+                  type="button"
+                  onClick={onOpenPublicAllocations}
+                  className={`px-4 py-2 text-xs ${t.btnSecondary} cursor-pointer`}
+                >
+                  <PieChart className="w-3.5 h-3.5" />
+                  <span>View Allocations (%)</span>
                 </button>
               )}
               <span className={`text-[11px] ${t.muted}`}>
