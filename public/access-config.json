@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "gatewayUrl": "",
+  "adminEmail": "dreadcomrade@gmail.com",
+  "enforceServerApproval": true,
+  "allowPasswordlessRequest": true,
+  "requireApprovalForPassword": true,
+  "alertOnFailedPassword": true,
+  "requestTtlSeconds": 600
+}

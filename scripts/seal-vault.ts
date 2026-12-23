@@ -26,9 +26,9 @@ const outFile = path.join(rootDir, 'public', 'studio-vault.enc.json');
 const publicAllocationsOutFile = path.join(rootDir, 'public', 'public-allocations.json');
 
 async function main() {
-  const password = process.env.STUDIO_VAULT_PASSWORD?.trim();
+  const password = (process.env.STUDIO_VAULT_KEY || process.env.STUDIO_VAULT_PASSWORD)?.trim();
   if (!password) {
-    throw new Error('STUDIO_VAULT_PASSWORD environment variable is required.');
+    throw new Error('STUDIO_VAULT_KEY or STUDIO_VAULT_PASSWORD environment variable is required.');
   }
   if (!fs.existsSync(vaultSourceDir)) {
     throw new Error(`Missing local backup directory: ${vaultSourceDir}`);

@@ -51,16 +51,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Never stale-cache sw.js or the encrypted studio vault
+  // Never stale-cache sw.js, encrypted vault, public allocations, or access config
   if (url.pathname.endsWith('/sw.js')) return;
 
   if (
     url.pathname.endsWith('/studio-vault.enc.json') ||
-    url.pathname.endsWith('/public-allocations.json')
+    url.pathname.endsWith('/public-allocations.json') ||
+    url.pathname.endsWith('/access-config.json')
   ) {
     const cacheKey = url.pathname.endsWith('/studio-vault.enc.json')
       ? './studio-vault.enc.json'
-      : './public-allocations.json';
+      : url.pathname.endsWith('/public-allocations.json')
+        ? './public-allocations.json'
+        : './access-config.json';
     event.respondWith(
       fetch(event.request, { cache: 'no-store' })
         .then((res) => {

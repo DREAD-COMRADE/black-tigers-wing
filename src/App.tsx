@@ -43,6 +43,10 @@ import {
   switchTo,
 } from './db/workspaces';
 import {
+  clearAdminSessionToken,
+  setAdminSessionToken,
+} from './utils/accessGateway';
+import {
   clearRuntimeVault,
   isVaultUnlocked,
   unlockStudioVaultFromUrl,
@@ -348,13 +352,14 @@ export function App() {
     return () => registerWorkspaceSwitcher(null);
   }, [refresh]);
 
-  const handleAdminVerify = useCallback(
-    async (password: string) => {
+  const handleApproveVaultKey = useCallback(
+    async (vaultKey: string, adminSessionToken: string | null) => {
       await unlockStudioVaultFromUrl(
-        password,
+        vaultKey,
         './studio-vault.enc.json',
         getWorkspaceProfileKey(activeWorkspace),
       );
+      setAdminSessionToken(adminSessionToken);
     },
     [activeWorkspace],
   );
@@ -369,6 +374,7 @@ export function App() {
   }, [navigate, route.section]);
 
   const lockAdmin = useCallback(() => {
+    clearAdminSessionToken();
     clearRuntimeVault();
     setIsAdmin(false);
     setData(EMPTY_DATA_STATE);
@@ -1006,7 +1012,7 @@ export function App() {
                       sectionLabel={`${currentSection.label} · ${
                         currentSection.tabs.find((t) => t.id === route.tab)?.label ?? route.tab
                       }`}
-                      onVerifyPassword={handleAdminVerify}
+                      onApproveVaultKey={handleApproveVaultKey}
                       onUnlock={unlockAdmin}
                       onBackToOverview={() => navigate({ section: 'public', tab: 'public' })}
                     />
@@ -1246,7 +1252,7 @@ export function App() {
           open={showAdminLogin}
           studioName={data.settings?.studioName ?? DEFAULT_STUDIO_NAME}
           tamilName={STUDIO_TAMIL_NAME}
-          onVerifyPassword={handleAdminVerify}
+          onApproveVaultKey={handleApproveVaultKey}
           onClose={() => setShowAdminLogin(false)}
           onUnlock={unlockAdmin}
         />

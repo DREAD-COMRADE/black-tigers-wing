@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AccessSettingsPanel } from '../components/AccessSettingsPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import { ReadOnlyField } from '../components/ReadOnlyField';
@@ -32,7 +33,7 @@ export function SettingsScreen({
   onLockNow,
 }: SettingsScreenProps) {
   const t = useTheme();
-  const [tab, setTab] = useState<'general' | 'rates' | 'directory' | 'passcode' | 'backup'>('general');
+  const [tab, setTab] = useState<'general' | 'rates' | 'directory' | 'passcode' | 'access' | 'backup'>('general');
   const [editingGeneral, setEditingGeneral] = useState(false);
   const [editingRates, setEditingRates] = useState(false);
   const [editingDirectory, setEditingDirectory] = useState(false);
@@ -341,6 +342,7 @@ export function SettingsScreen({
             ['rates', 'Tax & Statutory Rates'],
             ['directory', 'Studio Directory (IDs)'],
             ['passcode', 'Security & Vault'],
+            ['access', 'Access Settings'],
             ['backup', 'Backup, Restore & Audit'],
           ] as const
         ).map(([k, label]) => (
@@ -991,6 +993,8 @@ export function SettingsScreen({
           </form>
         </div>
       )}
+
+      {tab === 'access' && <AccessSettingsPanel />}
 
       {tab === 'backup' && (
         <div className="space-y-4">
