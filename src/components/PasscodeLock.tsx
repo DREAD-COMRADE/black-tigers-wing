@@ -16,7 +16,7 @@ export interface AdminGateCardProps {
 
 export function AdminGateCard({
   studioName,
-  tamilName = 'கரும்புலிகள் பிரிவு',
+  tamilName = '',
   sectionLabel,
   onVerifyPassword,
   onUnlock,
@@ -62,11 +62,11 @@ export function AdminGateCard({
         <div className="text-center space-y-2">
           <img
             src="./splash-black-tigers.png"
-            alt={`${studioName} (${tamilName})`}
+            alt={tamilName ? `${studioName} (${tamilName})` : studioName}
             className="h-24 sm:h-28 w-auto object-contain mx-auto"
           />
           <h2 className="text-lg font-semibold tracking-tight">{studioName}</h2>
-          <p className={`text-xs ${t.muted}`}>{tamilName}</p>
+          {tamilName && <p className={`text-xs ${t.muted}`}>{tamilName}</p>}
         </div>
       )}
 

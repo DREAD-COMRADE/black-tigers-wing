@@ -3,6 +3,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import { ReadOnlyField } from '../components/ReadOnlyField';
 import { useTheme } from '../components/ThemeContext';
+import { DEFAULT_STUDIO_NAME } from '../db/seedData';
 import { studioDb } from '../db/studioDb';
 import type { ChangeLog, StudioBackupPayload, StudioSettings } from '../types/models';
 import { downloadTextFile, hashPasscode } from '../utils/csv';
@@ -171,7 +172,7 @@ export function SettingsScreen({
       parsedBudgets[cat] = inrToPaise(Number(budgets[cat] || 0));
     }
     await studioDb.updateSettings({
-      studioName: studioName.trim() || 'Black Tigers Wing',
+      studioName: studioName.trim() || DEFAULT_STUDIO_NAME,
       payDay: Number(payDay || 0),
       categoryBudgets: parsedBudgets,
     });

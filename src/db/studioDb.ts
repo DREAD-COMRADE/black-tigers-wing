@@ -563,7 +563,9 @@ export class StudioDatabase {
     };
 
     const migratedStudioName =
-      s.studioName === 'Dread Comrade Studios' ? DEFAULT_STUDIO_NAME : s.studioName;
+      s.studioName === 'Dread Comrade Studios' || s.studioName === 'Black Tigers Wing'
+        ? DEFAULT_STUDIO_NAME
+        : s.studioName;
     const migratedPasscodeHash = s.passcodeHash;
 
     const normalized = studioSettingsSchema.parse({

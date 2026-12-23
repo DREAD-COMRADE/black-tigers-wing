@@ -44,8 +44,8 @@ export const DEFAULT_CATEGORIES = [
   'Other',
 ];
 
-export const DEFAULT_STUDIO_NAME = 'Black Tigers Wing';
-export const STUDIO_TAMIL_NAME = 'கரும்புலிகள் பிரிவு';
+export const DEFAULT_STUDIO_NAME = 'Game Development Studio';
+export const STUDIO_TAMIL_NAME = '';
 
 export function createDefaultSettings(): StudioSettings {
   const vault = getUnlockedVault();

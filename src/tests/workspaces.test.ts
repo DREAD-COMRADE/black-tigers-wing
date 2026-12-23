@@ -12,6 +12,7 @@ import {
   pushDraft,
   undoLastPush,
 } from '../db/studioDb';
+import { DEFAULT_STUDIO_NAME } from '../db/seedData';
 import { LEAN_DB, MAIN_DB, listDrafts, saveDrafts } from '../db/workspaces';
 import { inrToPaise } from '../utils/format';
 import { getActiveVaultProfile, hydrateRuntimeVault, setActiveVaultProfile } from '../vault/runtimeVault';
@@ -131,7 +132,7 @@ describe('IDs and drafts (Synthetic Fixture)', () => {
     const updatedLead = (await work.listPeople()).find((p) => p.id === 'per_02')!;
     expect(updatedLead.notes).toBe('AI updated note');
     expect(updatedLead.monthlyGross).toBe(inrToPaise(60000));
-    expect((await work.getSettings()).studioName).toBe('Black Tigers Wing');
+    expect((await work.getSettings()).studioName).toBe(DEFAULT_STUDIO_NAME);
     expect(await work.listPayrollRuns()).toHaveLength(1);
     expect(await work.listPayslips()).toHaveLength(10);
   });

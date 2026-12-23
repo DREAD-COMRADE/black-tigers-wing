@@ -1,6 +1,6 @@
 {
   "appId": "com.dreadcomrade.studiocontrol",
-  "appName": "Black Tigers Wing",
+  "appName": "Game Development Studio",
   "webDir": "dist",
   "server": {
     "androidScheme": "https"

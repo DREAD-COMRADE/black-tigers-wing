@@ -1,4 +1,4 @@
-# Black Tigers Wing (கரும்புலிகள் பிரிவு)
+# Game Development Studio
 
 Independent 3D game studio based in Chennai, India.
 

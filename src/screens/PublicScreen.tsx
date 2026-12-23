@@ -94,7 +94,7 @@ export function PublicScreen({
           <div className="shrink-0 flex justify-center md:justify-start">
             <img
               src="./splash-black-tigers.png"
-              alt={`${DEFAULT_STUDIO_NAME} (${STUDIO_TAMIL_NAME})`}
+              alt={STUDIO_TAMIL_NAME ? `${DEFAULT_STUDIO_NAME} (${STUDIO_TAMIL_NAME})` : DEFAULT_STUDIO_NAME}
               className="h-24 w-24 sm:h-28 sm:w-28 rounded-2xl object-cover bg-black border border-zinc-800 shadow-lg"
             />
           </div>
@@ -116,9 +116,11 @@ export function PublicScreen({
               <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight">
                 {DEFAULT_STUDIO_NAME}
               </h2>
-              <p className={`text-sm sm:text-base mt-0.5 ${t.muted}`}>
-                {STUDIO_TAMIL_NAME}
-              </p>
+              {STUDIO_TAMIL_NAME && (
+                <p className={`text-sm sm:text-base mt-0.5 ${t.muted}`}>
+                  {STUDIO_TAMIL_NAME}
+                </p>
+              )}
             </div>
 
             <p className={`text-sm leading-relaxed max-w-2xl mx-auto md:mx-0 ${t.muted}`}>

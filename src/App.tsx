@@ -478,16 +478,18 @@ export function App() {
           <div className="flex flex-col items-center text-center space-y-5 max-w-lg animate-modal-in">
             <img
               src="./splash-black-tigers.png"
-              alt={`${DEFAULT_STUDIO_NAME} (${STUDIO_TAMIL_NAME})`}
+              alt={STUDIO_TAMIL_NAME ? `${DEFAULT_STUDIO_NAME} (${STUDIO_TAMIL_NAME})` : DEFAULT_STUDIO_NAME}
               className="w-[78vw] max-w-md max-h-[52vh] object-contain mx-auto"
             />
             <div className="space-y-1.5">
               <h1 className="text-xl sm:text-2xl font-semibold tracking-[0.18em] uppercase text-zinc-100">
                 {DEFAULT_STUDIO_NAME}
               </h1>
-              <p className="text-sm sm:text-base font-medium text-zinc-400 tracking-wide">
-                {STUDIO_TAMIL_NAME}
-              </p>
+              {STUDIO_TAMIL_NAME && (
+                <p className="text-sm sm:text-base font-medium text-zinc-400 tracking-wide">
+                  {STUDIO_TAMIL_NAME}
+                </p>
+              )}
             </div>
             <div className="w-44 h-1 rounded-full bg-zinc-900 overflow-hidden border border-zinc-800">
               <div className="h-full w-full bg-zinc-200 animate-pulse" />
@@ -530,7 +532,9 @@ export function App() {
                 <p className="text-xs font-semibold tracking-tight truncate">
                   {data.settings?.studioName ?? DEFAULT_STUDIO_NAME}
                 </p>
-                <p className={`text-[11px] truncate ${tokens.muted}`}>{STUDIO_TAMIL_NAME}</p>
+                <p className={`text-[11px] truncate ${tokens.muted}`}>
+                  {STUDIO_TAMIL_NAME || 'Studio Operations Portal'}
+                </p>
               </div>
             </div>
             <button
