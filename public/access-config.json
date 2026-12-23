@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "gatewayUrl": "",
+  "gatewayUrl": "https://script.google.com/macros/s/AKfycbxINnHvLyGCu7ivjM_80LFYgDCc8B8A8s7flo061Uu48BScd_95uo63LJ1Vn6LxT_fP/exec",
   "adminEmail": "dreadcomrade@gmail.com",
   "enforceServerApproval": true,
   "allowPasswordlessRequest": true,
